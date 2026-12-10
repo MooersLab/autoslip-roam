@@ -517,6 +517,108 @@ the canonical \"1.\" and the legacy bare \"1\" succeeds."
           (should (search-forward "[[id:child-id]" nil t))
           (kill-buffer))))))
 
+(defun test-autoslip-roam--forward-link-result (content child-id child-title)
+  "Insert a forward link into a parent file holding CONTENT; return the text.
+The link points to a mock child with CHILD-ID and CHILD-TITLE."
+  (test-autoslip-roam--with-temp-dir
+    (let* ((parent-file (test-autoslip-roam--create-temp-org-file
+                         "parent.org" content))
+           (child-node (test-autoslip-roam--create-mock-node
+                        child-id child-title parent-file))
+           (autoslip-roam-forward-link-heading "Child Notes")
+           (autoslip-roam-child-link-description nil)
+           (autoslip-roam-link-storage 'headings))
+      (cl-letf (((symbol-function 'org-roam-db-update-file) #'ignore))
+        (autoslip-roam--insert-forward-link child-node parent-file)
+        (with-current-buffer (find-file-noselect parent-file)
+          (prog1 (buffer-string)
+            (kill-buffer)))))))
+
+(ert-deftest test-insert-forward-link-appends-at-bottom ()
+  "A new child link goes below the links already under Child Notes."
+  (should
+   (equal
+    (test-autoslip-roam--forward-link-result
+     "#+title: 1.2 Parent\n\n* Child Notes\n[[id:a][1.2a A]]\n[[id:b][1.2b B]]\n"
+     "c" "1.2c C")
+    "#+title: 1.2 Parent\n\n* Child Notes\n[[id:a][1.2a A]]\n[[id:b][1.2b B]]\n[[id:c][1.2c C]]\n")))
+
+(ert-deftest test-insert-forward-link-stays-inside-section ()
+  "The new link stays above the next heading and its blank separator."
+  (should
+   (equal
+    (test-autoslip-roam--forward-link-result
+     "#+title: 1.2 Parent\n\n* Child Notes\n[[id:a][1.2a A]]\n\n* Cross References\n[[id:x][9.1 X]]\n"
+     "b" "1.2b B")
+    "#+title: 1.2 Parent\n\n* Child Notes\n[[id:a][1.2a A]]\n[[id:b][1.2b B]]\n\n* Cross References\n[[id:x][9.1 X]]\n")))
+
+(ert-deftest test-insert-forward-link-empty-section ()
+  "With no links yet, the link goes directly under the heading."
+  (should
+   (equal
+    (test-autoslip-roam--forward-link-result
+     "#+title: 1.2 Parent\n\n* Child Notes\n\n* Cross References\n"
+     "a" "1.2a A")
+    "#+title: 1.2 Parent\n\n* Child Notes\n[[id:a][1.2a A]]\n\n* Cross References\n")))
+
+(ert-deftest test-insert-forward-link-no-final-newline ()
+  "A list that ends the file without a newline still gains a new line."
+  (should
+   (equal
+    (test-autoslip-roam--forward-link-result
+     "#+title: 1.2 Parent\n\n* Child Notes\n[[id:a][1.2a A]]"
+     "b" "1.2b B")
+    "#+title: 1.2 Parent\n\n* Child Notes\n[[id:a][1.2a A]]\n[[id:b][1.2b B]]\n")))
+
+(ert-deftest test-insert-forward-link-keeps-blank-line-spacing ()
+  "A list with blank lines between the links keeps that spacing."
+  (should
+   (equal
+    (test-autoslip-roam--forward-link-result
+     "#+title: 1.2 Parent\n\n* Child Notes\n[[id:a][1.2a A]]\n\n[[id:b][1.2b B]]\n"
+     "c" "1.2c C")
+    "#+title: 1.2 Parent\n\n* Child Notes\n[[id:a][1.2a A]]\n\n[[id:b][1.2b B]]\n\n[[id:c][1.2c C]]\n")))
+
+(ert-deftest test-reverse-link-list-region ()
+  "`autoslip-roam-reverse-link-list' reverses the lines of a region."
+  (with-temp-buffer
+    (insert "* Child Notes\n[[id:c][1.2c C]]\n[[id:b][1.2b B]]\n[[id:a][1.2a A]]\n* Next\n")
+    (goto-char (point-min))
+    (forward-line 1)
+    (let ((beg (point)))
+      (forward-line 3)
+      (autoslip-roam-reverse-link-list beg (point)))
+    (should (equal (buffer-string)
+                   "* Child Notes\n[[id:a][1.2a A]]\n[[id:b][1.2b B]]\n[[id:c][1.2c C]]\n* Next\n"))))
+
+(ert-deftest test-reverse-link-list-keeps-blank-lines ()
+  "Blank lines keep their positions when the links are reversed."
+  (with-temp-buffer
+    (insert "* Child Notes\n[[id:c][C]]\n\n[[id:b][B]]\n\n[[id:a][A]]\n")
+    (goto-char (point-min))
+    (forward-line 1)
+    (autoslip-roam-reverse-link-list (point) (point-max))
+    (should (equal (buffer-string)
+                   "* Child Notes\n[[id:a][A]]\n\n[[id:b][B]]\n\n[[id:c][C]]\n"))))
+
+(ert-deftest test-reverse-link-list-partial-lines ()
+  "A region that starts and ends inside lines is widened to whole lines."
+  (with-temp-buffer
+    (insert "[[id:c][C]]\n[[id:b][B]]\n[[id:a][A]]\n")
+    (autoslip-roam-reverse-link-list 5 (- (point-max) 4))
+    (should (equal (buffer-string)
+                   "[[id:a][A]]\n[[id:b][B]]\n[[id:c][C]]\n"))))
+
+(ert-deftest test-reverse-link-list-section-without-region ()
+  "Without a region, the command reverses the section around point."
+  (with-temp-buffer
+    (insert "* Parent Note\n[[id:p][P]]\n\n* Child Notes\n[[id:b][B]]\n[[id:a][A]]\n\n* Next\n[[id:x][X]]\n")
+    (goto-char (point-min))
+    (search-forward "[[id:b]")
+    (call-interactively #'autoslip-roam-reverse-link-list)
+    (should (equal (buffer-string)
+                   "* Parent Note\n[[id:p][P]]\n\n* Child Notes\n[[id:a][A]]\n[[id:b][B]]\n\n* Next\n[[id:x][X]]\n"))))
+
 (ert-deftest test-insert-forward-link-uses-title ()
   "Test that insert-forward-link uses child title as description."
   (test-autoslip-roam--with-temp-dir

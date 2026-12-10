@@ -505,8 +505,44 @@ Dispatches on `autoslip-roam-link-storage'."
     ('properties (autoslip-roam--insert-backlink-properties parent-node))
     (_           (autoslip-roam--insert-backlink-headings parent-node))))
 
+(defun autoslip-roam--goto-end-of-link-list ()
+  "Move point to where a new link line belongs under the heading at point.
+Point must be on the heading line.  The section of the heading runs to
+the next heading of any level or to the end of the buffer.  Point is
+left at the beginning of the line that follows the last non-blank line
+of the section, so a link inserted there lands at the bottom of the
+list and any blank lines before the next heading stay below it.  When
+the existing links are separated by blank lines, one blank line is
+inserted first so the new link matches that layout."
+  (let* ((heading-end (line-end-position))
+         (section-end (save-excursion
+                        (forward-line 1)
+                        (if (re-search-forward "^\\*+ " nil t)
+                            (match-beginning 0)
+                          (point-max))))
+         spaced)
+    (goto-char section-end)
+    (skip-chars-backward " \t\n" heading-end)
+    (end-of-line)
+    ;; The list is blank-line separated when the last entry is preceded
+    ;; by a blank line that itself follows another entry (not the heading).
+    (setq spaced
+          (save-excursion
+            (and (> (point) heading-end)
+                 (zerop (forward-line -1))
+                 (looking-at-p "^[ \t]*$")
+                 (zerop (forward-line -1))
+                 (> (point) heading-end))))
+    (if (eobp)
+        (insert "\n")
+      (forward-char 1))
+    (when spaced
+      (insert "\n"))))
+
 (defun autoslip-roam--insert-forward-link-headings (child-node parent-file)
   "Append a Child Notes heading entry for CHILD-NODE into PARENT-FILE.
+The new link goes at the bottom of the list of links under the heading,
+so the children stay in the order in which they were added.
 Do nothing when the link is already there."
   (let* ((child-id (org-roam-node-id child-node))
          (child-title (org-roam-node-title child-node))
@@ -515,33 +551,83 @@ Do nothing when the link is already there."
      (unless (autoslip-roam--link-under-heading-p
               child-id autoslip-roam-forward-link-heading)
       (save-excursion
-        (goto-char (point-max))
+        (save-restriction
+          (widen)
+          ;; If heading is specified, find or create it
+          (if autoslip-roam-forward-link-heading
+              (let ((heading-re
+                     (concat "^\\*+ "
+                             (regexp-quote autoslip-roam-forward-link-heading))))
+                (goto-char (point-min))
+                (unless (re-search-forward heading-re nil t)
+                  ;; Heading does not exist, create it at end
+                  (goto-char (point-max))
+                  (unless (bolp) (insert "\n"))
+                  (insert "\n* " autoslip-roam-forward-link-heading "\n")
+                  (forward-line -1))
+                ;; Move below the last link already under the heading
+                (autoslip-roam--goto-end-of-link-list))
+            ;; No heading, insert at end of buffer
+            (goto-char (point-max))
+            (unless (bolp) (insert "\n"))
+            (insert "\n"))
 
-        ;; If heading is specified, find or create it
-        (if autoslip-roam-forward-link-heading
-            (progn
-              (goto-char (point-min))
-              (unless (re-search-forward
-                       (concat "^\\*+ " (regexp-quote autoslip-roam-forward-link-heading))
-                       nil t)
-                ;; Heading does not exist, create it at end
-                (goto-char (point-max))
-                (unless (bolp) (insert "\n"))
-                (insert "\n* " autoslip-roam-forward-link-heading "\n"))
-              (end-of-line)
-              (insert "\n"))
-          ;; No heading, insert at end of buffer
-          (goto-char (point-max))
-          (unless (bolp) (insert "\n"))
-          (insert "\n"))
-
-        ;; Insert the forward link - use description only if non-empty
-        (if (and link-desc (not (string-empty-p link-desc)))
-            (insert (format "[[id:%s][%s]]\n" child-id link-desc))
-          (insert (format "[[id:%s]]\n" child-id))))
+          ;; Insert the forward link - use description only if non-empty
+          (if (and link-desc (not (string-empty-p link-desc)))
+              (insert (format "[[id:%s][%s]]\n" child-id link-desc))
+            (insert (format "[[id:%s]]\n" child-id)))))
       (save-buffer)
       ;; Update org-roam database for this file
       (org-roam-db-update-file parent-file)))))
+
+(defun autoslip-roam--section-body-bounds ()
+  "Return (BEG END) of the body of the section that contains point.
+The body starts on the line after the nearest heading at or above point
+and runs to the next heading of any level or to the end of the buffer."
+  (save-excursion
+    (end-of-line)
+    (unless (re-search-backward "^\\*+ " nil t)
+      (user-error "No heading above point; select the links as a region"))
+    (forward-line 1)
+    (list (point)
+          (if (re-search-forward "^\\*+ " nil t)
+              (match-beginning 0)
+            (point-max)))))
+
+;;;###autoload
+(defun autoslip-roam-reverse-link-list (beg end)
+  "Reverse the order of the link lines between BEG and END.
+Interactively, act on the active region.  Without an active region, act
+on the body of the section that contains point, for example the whole
+list under the Child Notes heading.
+
+The region is widened to whole lines.  Only the non-blank lines trade
+places.  Blank lines keep their positions, so a list with a blank line
+between the links keeps that spacing."
+  (interactive
+   (if (use-region-p)
+       (list (region-beginning) (region-end))
+     (autoslip-roam--section-body-bounds)))
+  (save-excursion
+    (let* ((beg (progn (goto-char beg) (line-beginning-position)))
+           (end (progn (goto-char end)
+                       (if (and (bolp) (> (point) beg))
+                           (1- (point))
+                         (line-end-position))))
+           (lines (split-string (buffer-substring-no-properties beg end) "\n"))
+           (blank-p (lambda (line) (string-match-p "\\`[ \t]*\\'" line)))
+           (entries (reverse (cl-remove-if blank-p lines)))
+           (count (length entries))
+           (new (mapconcat (lambda (line)
+                             (if (funcall blank-p line) line (pop entries)))
+                           lines "\n")))
+      (when (< count 2)
+        (user-error "Need at least two non-blank lines to reverse"))
+      (atomic-change-group
+        (goto-char beg)
+        (delete-region beg end)
+        (insert new))
+      (message "Reversed %d lines" count))))
 
 (defun autoslip-roam--insert-forward-link-properties (child-node parent-file)
   "Append CHILD-NODE's id to the children property in PARENT-FILE."
