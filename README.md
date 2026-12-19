@@ -499,6 +499,12 @@ and recursively applies the shift to every descendant, so moving `1.2a` to
 `1.4a` also moves `1.2a3`, `1.2a3b`, and so on. The command pre-checks for
 collisions with unrelated notes before making any changes.
 
+Numbers and letters alternate in an address, so a move can require the
+other kind of child. In that case the numbers and letters below the moved
+note are exchanged, and every note keeps its position: `1` and `a` are both
+the first child. For example, when `1.2` moves to the root `4.`, its child
+`1.2a` becomes `4.1` and its grandchild `1.2a3` becomes `4.1c`.
+
 ### Suggested Key Bindings
 
 ```elisp

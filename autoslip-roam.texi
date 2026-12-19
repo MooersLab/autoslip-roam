@@ -680,6 +680,13 @@ Like @code{autoslip-roam-reparent}, but also moves every descendant
 of the current note so that their addresses all shift to live under
 @var{new-address}.  The command pre-checks for address collisions with
 unrelated notes and aborts without making changes if any are found.
+
+Numbers and letters alternate in an address, so a move can require the
+other kind of child.  In that case the numbers and letters below the
+moved note are exchanged, and every note keeps its position: @samp{1} and
+@samp{a} are both the first child.  For example, when @samp{1.2} moves to
+the root @samp{4.}, its child @samp{1.2a} becomes @samp{4.1} and its
+grandchild @samp{1.2a3} becomes @samp{4.1c}.
 @end deffn
 
 @section Suggested Key Bindings

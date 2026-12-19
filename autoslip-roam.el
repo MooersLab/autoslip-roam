@@ -2026,7 +2026,13 @@ OLD-ADDR is present, or if the rename would not change the basename."
             (seq-some
              (lambda (separator)
                (let ((old (replace-regexp-in-string "\\." separator old-addr t t))
-                     (new (replace-regexp-in-string "\\." separator new-addr t t)))
+                     ;; In a slug the final period of a root is dropped.
+                     (new (replace-regexp-in-string
+                           "\\." separator
+                           (if (string= separator ".")
+                               new-addr
+                             (string-remove-suffix "." new-addr))
+                           t t)))
                  (when (string-match (concat "\\(^\\|[^0-9a-z]\\)"
                                              (regexp-quote old)
                                              "\\([^0-9a-z]\\|$\\)")
@@ -2050,10 +2056,63 @@ OLD-ADDR is present, or if the rename would not change the basename."
       (set-visited-file-name new-file nil t)
       (set-buffer-modified-p nil))))
 
-(defun autoslip-roam--rebase-address (string old-addr new-addr)
-  "Return STRING with its beginning OLD-ADDR replaced by NEW-ADDR.
-STRING is a title or an address that begins with OLD-ADDR."
-  (concat new-addr (substring string (length old-addr))))
+(defun autoslip-roam--retitle (title old-addr new-addr)
+  "Return TITLE with the address OLD-ADDR at its start replaced by NEW-ADDR.
+A root may be written without its period, as in \"1 Topic\" for \"1.\".
+A TITLE that does not start with OLD-ADDR is returned unchanged."
+  (cond
+   ((null title) nil)
+   ((string-prefix-p old-addr title)
+    (concat new-addr (substring title (length old-addr))))
+   ((and (autoslip-roam--root-address-p old-addr)
+         (equal old-addr (autoslip-roam--extract-from-title title)))
+    (replace-regexp-in-string "\\`[0-9]+" new-addr title t t))
+   (t title)))
+
+(defun autoslip-roam--letters-to-number (letters)
+  "Return the position of LETTERS in the sequence a, b, ..., z, aa, ab."
+  (seq-reduce (lambda (number letter) (+ (* 26 number) (- letter ?a) 1))
+              letters 0))
+
+(defun autoslip-roam--number-to-letters (number)
+  "Return the letters at position NUMBER in the sequence a, b, ..., z, aa."
+  (when (< number 1)
+    (user-error "Cannot reparent subtree: the child number %d has no letter"
+                number))
+  (let ((letters ""))
+    (while (> number 0)
+      (setq number (1- number)
+            letters (concat (string (+ ?a (% number 26))) letters)
+            number (/ number 26)))
+    letters))
+
+(defun autoslip-roam--rebase-descendant (address old-addr new-addr)
+  "Return the address of the descendant ADDRESS after its ancestor moves.
+The ancestor moves from OLD-ADDR to NEW-ADDR.
+
+Numbers and letters alternate in an address: a root or a letter is
+followed by a number, and any other number by a letter.  If NEW-ADDR
+needs the other kind of child than OLD-ADDR, every part below it changes
+its kind and keeps its position: 1 and \"a\" are both the first child.
+
+Examples:
+  1.2a3 from 1.2 to 2.7 -> 2.7a3
+  1.2a3 from 1.2 to 4.  -> 4.1c
+  1.2a3 from 1. to 3.1  -> 3.1b1c"
+  (let* ((rest (substring address (length old-addr)))
+         (last-char (aref new-addr (1- (length new-addr))))
+         (needs-letters (autoslip-roam--digit-p last-char))
+         (has-letters (autoslip-roam--letter-p (aref rest 0))))
+    (concat new-addr
+            (if (eq needs-letters has-letters)
+                rest
+              (mapconcat (lambda (token)
+                           (if (numberp token)
+                               (autoslip-roam--number-to-letters token)
+                             (number-to-string
+                              (autoslip-roam--letters-to-number token))))
+                         (autoslip-roam--address-tokens rest)
+                         "")))))
 
 (defun autoslip-roam--parent-of-address (address)
   "Return the node of the parent of ADDRESS, or nil when there is none."
@@ -2066,11 +2125,7 @@ When UPDATE-PARENT-LINKS is non-nil, also refresh the Parent Note entry
 so it points at the new parent node (if any).  Returns the new file path."
   (let* ((file (org-roam-node-file node))
          (old-title (org-roam-node-title node))
-         (new-title (if (and old-title
-                             (string-prefix-p old-addr old-title))
-                        (autoslip-roam--rebase-address
-                         old-title old-addr new-addr)
-                      old-title))
+         (new-title (autoslip-roam--retitle old-title old-addr new-addr))
          (new-file (and autoslip-roam-rename-files-on-reparent
                         (autoslip-roam--compute-renamed-file
                          file old-addr new-addr))))
@@ -2111,21 +2166,30 @@ Whether NEW-ADDR is already in use is not checked here."
   (when (string= old-addr new-addr)
     (user-error "New address is identical to the current one")))
 
-(defun autoslip-roam--check-subtree-collisions (node descendants old-addr new-addr)
-  "Signal a `user-error' when moving DESCENDANTS of NODE hits another note.
-DESCENDANTS is a list of (ADDRESS . NODE) pairs.  OLD-ADDR and NEW-ADDR
-are the addresses of NODE before and after the move.  The moved notes
-may take each other's addresses."
-  (let ((moving-ids (mapcar #'org-roam-node-id
-                            (cons node (mapcar #'cdr descendants)))))
-    (dolist (pair descendants)
-      (let* ((address (autoslip-roam--rebase-address
-                       (car pair) old-addr new-addr))
-             (occupant (autoslip-roam--index-exists-p address)))
-        (when (and occupant
-                   (not (member (org-roam-node-id occupant) moving-ids)))
+(defun autoslip-roam--plan-subtree-moves (node old-addr new-addr)
+  "Return the moves of the descendants of NODE as (OLD NEW NODE) lists.
+OLD-ADDR and NEW-ADDR are the addresses of NODE before and after the
+move.  Signal a `user-error' when a descendant would take the address of
+another note.  The moved notes may take each other's old addresses."
+  (let* ((moves (mapcar
+                 (lambda (pair)
+                   (list (car pair)
+                         (autoslip-roam--rebase-descendant
+                          (car pair) old-addr new-addr)
+                         (cdr pair)))
+                 (autoslip-roam--descendants-of old-addr)))
+         (moving-ids (mapcar #'org-roam-node-id
+                             (cons node (mapcar #'caddr moves))))
+         (taken '()))
+    (pcase-dolist (`(,_old ,new ,_node) moves)
+      (let ((occupant (autoslip-roam--index-exists-p new)))
+        (when (or (member new taken)
+                  (and occupant
+                       (not (member (org-roam-node-id occupant) moving-ids))))
           (user-error "Cannot reparent subtree: %s would collide with an existing note"
-                      address))))))
+                      new)))
+      (push new taken))
+    moves))
 
 (defun autoslip-roam-reparent (new-address)
   "Renumber the current note's folgezettel to NEW-ADDRESS.
@@ -2137,7 +2201,8 @@ for that."
   (interactive (list (read-string "New folgezettel address: ")))
   (autoslip-roam--maybe-sync-db)
   (let* ((node (autoslip-roam--addressed-node-at-point))
-         (old-address (autoslip-roam--node-address node)))
+         (old-address (autoslip-roam--node-address node))
+         (new-address (autoslip-roam--canonicalize-root new-address)))
     (autoslip-roam--check-new-address old-address new-address)
     (unless (autoslip-roam-check-duplicate-index new-address)
       (user-error "Address %s is already in use" new-address))
@@ -2158,28 +2223,28 @@ for that."
 
 (defun autoslip-roam-reparent-subtree (new-address)
   "Renumber the current note AND all its descendants.
-Every descendant's folgezettel has OLD prefix replaced by NEW-ADDRESS.
-Titles, filenames, and (if using heading storage) visible parent-note
-links remain pointing at the same node IDs; only titles and filenames
-change for the descendants."
+Every descendant keeps its place below the moved note.  Its address is
+changed as described in `autoslip-roam--rebase-descendant': numbers and
+letters are exchanged when NEW-ADDRESS needs the other kind of child.
+The links between the notes use node IDs and stay valid; only titles and
+filenames change for the descendants."
   (interactive (list (read-string "New folgezettel address for subtree root: ")))
   (autoslip-roam--maybe-sync-db)
   (let* ((node (autoslip-roam--addressed-node-at-point))
-         (old-address (autoslip-roam--node-address node)))
+         (old-address (autoslip-roam--node-address node))
+         (new-address (autoslip-roam--canonicalize-root new-address)))
     (autoslip-roam--check-new-address old-address new-address)
-    (let ((descendants (autoslip-roam--descendants-of old-address)))
-      (autoslip-roam--check-subtree-collisions
-       node descendants old-address new-address)
+    ;; Plan every move before the first change, so that a collision
+    ;; leaves the vault untouched.
+    (let ((moves (autoslip-roam--plan-subtree-moves
+                  node old-address new-address)))
       ;; Reparent the head first (this also swaps its parent pointer)
       (autoslip-roam-reparent new-address)
       ;; Then each descendant (top-down order is already the sort order)
-      (pcase-dolist (`(,address . ,descendant) descendants)
-        (autoslip-roam--apply-reparent-to-node
-         descendant
-         address
-         (autoslip-roam--rebase-address address old-address new-address)))
+      (pcase-dolist (`(,old ,new ,descendant) moves)
+        (autoslip-roam--apply-reparent-to-node descendant old new))
       (message "Reparented subtree %s -> %s (%d descendants)"
-               old-address new-address (length descendants)))))
+               old-address new-address (length moves)))))
 
 ;;; ============================================================================
 ;;; Minor mode

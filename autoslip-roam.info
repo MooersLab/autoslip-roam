@@ -1,4 +1,4 @@
-This is autoslip-roam.info, produced by makeinfo version 7.1 from
+This is autoslip-roam.info, produced by makeinfo version 7.3 from
 autoslip-roam.texi.
 
 This manual is for Autoslip Roam (version 3.2.0).
@@ -582,6 +582,13 @@ File: autoslip-roam.info,  Node: Commands,  Next: Navigation Menu,  Prev: Custom
      NEW-ADDRESS.  The command pre-checks for address collisions with
      unrelated notes and aborts without making changes if any are found.
 
+     Numbers and letters alternate in an address, so a move can require
+     the other kind of child.  In that case the numbers and letters
+     below the moved note are exchanged, and every note keeps its
+     position: ‘1’ and ‘a’ are both the first child.  For example, when
+     ‘1.2’ moves to the root ‘4.’, its child ‘1.2a’ becomes ‘4.1’ and
+     its grandchild ‘1.2a3’ becomes ‘4.1c’.
+
 7.5 Suggested Key Bindings
 ==========================
 
@@ -1142,7 +1149,7 @@ A.1 Concept Index
 * headlines, notes from:                 Subtree Note Generator.
                                                               (line   6)
 * hierarchy:                             Folgezettel Addresses.
-                                                              (line   5)
+                                                              (line   6)
 * HTML:                                  Browser Dashboard.   (line   6)
 * index of indices:                      Repairing Links.     (line  25)
 * kinds of notes:                        Subtree Note Generator.
@@ -1214,7 +1221,6 @@ A.2 Function Index
 * customize-group:                       Customization.       (line   6)
 * package-install:                       Installation.        (line  15)
 
-
 
 Tag Table:
 Node: Top618
@@ -1225,17 +1231,18 @@ Node: Folgezettel Addresses6659
 Node: Usage8947
 Node: Customization11394
 Node: Commands16061
-Node: Navigation Menu22304
-Node: Browser Dashboard25422
-Node: Subtree Note Generator27410
-Node: Repairing Links34988
-Node: Testing36616
-Node: Troubleshooting40498
-Node: Index41710
+Node: Navigation Menu22729
+Node: Browser Dashboard25847
+Node: Subtree Note Generator27835
+Node: Repairing Links35413
+Node: Testing37041
+Node: Troubleshooting40923
+Node: Index42135
 
 End Tag Table
 
 
 Local Variables:
 coding: utf-8
+Info-documentlanguage: en
 End:

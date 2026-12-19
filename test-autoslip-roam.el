@@ -959,6 +959,61 @@ The root lookup uses the canonical form \"1.\" with trailing period."
                  (autoslip-roam--compute-renamed-file
                   "/tmp/1.2a_topic.org" "1.2a" "1.2a"))))
 
+(ert-deftest test-compute-renamed-file-to-root ()
+  "The period of a root address does not double the separator."
+  (should (equal "/tmp/4_topic.org"
+                 (autoslip-roam--compute-renamed-file
+                  "/tmp/1_2_topic.org" "1.2" "4."))))
+
+;;; ============================================================================
+;;; Unit Tests: New addresses of the descendants in a reparent
+;;; ============================================================================
+
+(ert-deftest test-rebase-descendant-same-kind ()
+  "The rest of the address is kept when the new parent takes the same kind."
+  (pcase-dolist (`(,address ,old ,new ,expected)
+                 '(("1.2a3b" "1.2a" "1.4c" "1.4c3b")
+                   ("1.2aa3" "1.2" "2.7" "2.7aa3")
+                   ("1.2b" "1." "3." "3.2b")
+                   ("1.2b" "1." "3.1a" "3.1a2b")
+                   ("1.2a3b" "1.2a" "4." "4.3b")))
+    (should (equal expected
+                   (autoslip-roam--rebase-descendant address old new)))))
+
+(ert-deftest test-rebase-descendant-other-kind ()
+  "Numbers and letters are exchanged when the new parent needs the other kind."
+  (pcase-dolist (`(,address ,old ,new ,expected)
+                 '(("1.2" "1." "3.1" "3.1b")
+                   ("1.2c4" "1." "3.1" "3.1b3d")
+                   ("1.2a" "1.2" "4." "4.1")
+                   ("1.2a3" "1.2" "4." "4.1c")
+                   ("1.2b" "1.2" "3.1a" "3.1a2")
+                   ("1.2a3" "1.2a" "3.1" "3.1c")
+                   ("1.28" "1." "3.1" "3.1ab")
+                   ("1.2ab" "1.2" "4." "4.28")))
+    (should (equal expected
+                   (autoslip-roam--rebase-descendant address old new)))
+    (should (autoslip-roam-validate-address expected))))
+
+(ert-deftest test-rebase-descendant-zero ()
+  "The number 0 has no letter, so the move is refused."
+  (should-error (autoslip-roam--rebase-descendant "1.0" "1." "3.1")
+                :type 'user-error))
+
+(ert-deftest test-letters-and-numbers-are-inverse ()
+  "Converting a number to letters and back gives the same number."
+  (dolist (number '(1 26 27 52 53 702 703))
+    (should (equal number
+                   (autoslip-roam--letters-to-number
+                    (autoslip-roam--number-to-letters number))))))
+
+(ert-deftest test-retitle ()
+  "The address at the start of a title is replaced, also a bare root."
+  (should (equal "3.1 Topic" (autoslip-roam--retitle "1. Topic" "1." "3.1")))
+  (should (equal "3.1 Topic" (autoslip-roam--retitle "1 Topic" "1." "3.1")))
+  (should (equal "4. Topic" (autoslip-roam--retitle "1.2 Topic" "1.2" "4.")))
+  (should (equal "Topic 1.2" (autoslip-roam--retitle "Topic 1.2" "1.2" "4."))))
+
 ;;; ============================================================================
 ;;; Integration Tests: Reparenting with a real org-roam database
 ;;; ============================================================================
@@ -1040,6 +1095,49 @@ The ID of a note is \"id-\" and its address without the final period."
               (should (equal (length expected) (length files)))
               (should (seq-every-p #'file-exists-p files))))
         (when autosync (org-roam-db-autosync-mode -1))))))
+
+(ert-deftest test-reparent-subtree-root-to-topic ()
+  "Below a topic the numbered children of a root become lettered children."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (test-autoslip-roam--reparent
+     #'autoslip-roam-reparent-subtree "id-1" "3.2")
+    (org-roam-db-sync)
+    (should (equal '("3 Other" "3.1 Sub" "3.2 Root" "3.2b Topic" "3.2b1 Leaf"
+                     "3.2b1c Twig")
+                   (test-autoslip-roam--titles)))))
+
+(ert-deftest test-reparent-subtree-bare-root ()
+  "A root titled with the legacy bare number moves with its children."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (test-autoslip-roam--reparent
+     #'autoslip-roam-reparent-subtree "id-3" "1.5")
+    (org-roam-db-sync)
+    (should (equal '("1. Root" "1.2 Topic" "1.2a Leaf" "1.2a3 Twig"
+                     "1.5 Other" "1.5a Sub")
+                   (test-autoslip-roam--titles)))))
+
+(ert-deftest test-reparent-subtree-topic-to-root ()
+  "A bare number is accepted for a root, and its children become numbers."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (test-autoslip-roam--reparent
+     #'autoslip-roam-reparent-subtree "id-1.2" "4")
+    (org-roam-db-sync)
+    (should (equal '("1. Root" "3 Other" "3.1 Sub" "4. Topic" "4.1 Leaf"
+                     "4.1c Twig")
+                   (test-autoslip-roam--titles)))
+    (should (file-exists-p (expand-file-name "4_topic.org" org-roam-directory)))))
+
+(ert-deftest test-reparent-subtree-refuses-collisions ()
+  "Nothing changes when two notes would end up with the same address."
+  (let ((titles '("1. Root" "1.2 Topic" "3. Other" "3.2 Sub" "3.02 Twin")))
+    (test-autoslip-roam--with-vault titles
+      ;; 3.2 and 3.02 would both become 1.5b.
+      (should-error (test-autoslip-roam--reparent
+                     #'autoslip-roam-reparent-subtree "id-3" "1.5")
+                    :type 'user-error)
+      (org-roam-db-sync)
+      (should (equal (sort titles #'string<)
+                     (test-autoslip-roam--titles))))))
 
 ;;; ============================================================================
 ;;; Integration Tests: Property-drawer link storage
