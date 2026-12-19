@@ -2086,7 +2086,10 @@ so it points at the new parent node (if any).  Returns the new file path."
       ;; no-op and the new title never reaches disk.
       (save-buffer)
       (when new-file
-        (autoslip-roam--rename-visited-file-to new-file))
+        (autoslip-roam--rename-visited-file-to new-file)
+        ;; Forget the old file name.  Otherwise the next sync removes the
+        ;; note, because a file that the database knows is gone.
+        (org-roam-db-clear-file file))
       (org-roam-db-update-file (buffer-file-name)))
     (or new-file file)))
 

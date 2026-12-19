@@ -960,6 +960,88 @@ The root lookup uses the canonical form \"1.\" with trailing period."
                   "/tmp/1.2a_topic.org" "1.2a" "1.2a"))))
 
 ;;; ============================================================================
+;;; Integration Tests: Reparenting with a real org-roam database
+;;; ============================================================================
+
+(defmacro test-autoslip-roam--with-vault (titles &rest body)
+  "Execute BODY in a temporary vault with one note for each of TITLES.
+The ID of a note is \"id-\" and its address without the final period."
+  (declare (indent 1))
+  `(test-autoslip-roam--with-temp-dir
+     (let* ((org-roam-directory
+             (file-name-as-directory
+              (file-truename test-autoslip-roam--temp-dir)))
+            (org-roam-db-location
+             (expand-file-name "test.db" org-roam-directory))
+            (org-id-locations-file
+             (expand-file-name ".org-id-locations" org-roam-directory))
+            (org-id-track-globally nil)
+            (create-lockfiles nil)
+            (make-backup-files nil)
+            (inhibit-message t))
+       (unwind-protect
+           (progn
+             (dolist (title ,titles)
+               (string-match "\\`\\([0-9a-z.]*[0-9a-z]\\)" title)
+               (test-autoslip-roam--create-temp-org-file
+                (concat (replace-regexp-in-string "[^0-9a-z]+" "_" (downcase title))
+                        ".org")
+                (format ":PROPERTIES:\n:ID: id-%s\n:END:\n#+title: %s\n"
+                        (match-string 1 title) title)))
+             (org-roam-db-sync)
+             ,@body)
+         (dolist (buffer (buffer-list))
+           (let ((file (buffer-file-name buffer)))
+             (when (and file (string-prefix-p org-roam-directory file))
+               (with-current-buffer buffer (set-buffer-modified-p nil))
+               (kill-buffer buffer))))
+         (org-roam-db--close)))))
+
+(defun test-autoslip-roam--titles ()
+  "Return the sorted titles of the notes in the database."
+  (sort (mapcar #'org-roam-node-title (org-roam-node-list)) #'string<))
+
+(defun test-autoslip-roam--reparent (command id address)
+  "Call the reparent COMMAND with ADDRESS in the note with ID."
+  (with-current-buffer
+      (find-file-noselect (org-roam-node-file (org-roam-node-from-id id)))
+    (goto-char (point-min))
+    (funcall command address)))
+
+(defconst test-autoslip-roam--vault-titles
+  '("1. Root" "1.2 Topic" "1.2a Leaf" "1.2a3 Twig" "3 Other" "3.1 Sub")
+  "Titles of the notes in the reparent tests.")
+
+(ert-deftest test-reparent-keeps-notes-after-sync ()
+  "Renamed notes stay in the database when it is synchronized again."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (test-autoslip-roam--reparent #'autoslip-roam-reparent "id-1.2a3" "3.1a")
+    (let ((expected '("1. Root" "1.2 Topic" "1.2a Leaf" "3 Other" "3.1 Sub"
+                      "3.1a Twig")))
+      (should (equal expected (test-autoslip-roam--titles)))
+      (org-roam-db-sync)
+      (should (equal expected (test-autoslip-roam--titles))))))
+
+(ert-deftest test-reparent-subtree-keeps-notes-after-sync ()
+  "A moved subtree stays in the database, with and without autosync."
+  (dolist (autosync '(nil t))
+    (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+      (unwind-protect
+          (let ((expected '("1. Root" "3 Other" "3.1 Sub" "3.4 Topic"
+                            "3.4a Leaf" "3.4a3 Twig")))
+            (when autosync (org-roam-db-autosync-mode 1))
+            (test-autoslip-roam--reparent
+             #'autoslip-roam-reparent-subtree "id-1.2" "3.4")
+            (org-roam-db-sync)
+            (should (equal expected (test-autoslip-roam--titles)))
+            ;; The database names only files that exist, each one once.
+            (let ((files (mapcar #'car (org-roam-db-query
+                                        [:select file :from files]))))
+              (should (equal (length expected) (length files)))
+              (should (seq-every-p #'file-exists-p files))))
+        (when autosync (org-roam-db-autosync-mode -1))))))
+
+;;; ============================================================================
 ;;; Integration Tests: Property-drawer link storage
 ;;; ============================================================================
 
