@@ -432,6 +432,43 @@ Shows a warning popup if the address is already in use."
                 (le (1+ (line-end-position))))
             (delete-region lb le)))))))
 
+(defun autoslip-roam--format-link (id description)
+  "Return an org link to the node ID.
+DESCRIPTION is left out when it is nil or empty."
+  (if (and description (not (string-empty-p description)))
+      (format "[[id:%s][%s]]" id description)
+    (format "[[id:%s]]" id)))
+
+(defun autoslip-roam--heading-regexp (heading)
+  "Return a regexp that matches the start of HEADING at any level."
+  (concat "^\\*+ " (regexp-quote heading)))
+
+(defun autoslip-roam--section-end (&optional max-level)
+  "Return the position where the section of the heading at point ends.
+Point must be on the heading line.  The section runs to the next heading
+with at most MAX-LEVEL stars, or to the next heading of any level when
+MAX-LEVEL is nil, or else to the end of the buffer."
+  (save-excursion
+    (forward-line 1)
+    (if (re-search-forward (if max-level
+                               (format "^\\*\\{1,%d\\} " max-level)
+                             "^\\*+ ")
+                           nil t)
+        (match-beginning 0)
+      (point-max))))
+
+(defun autoslip-roam--goto-or-create-heading (heading)
+  "Search forward from point for HEADING and create it when it is missing.
+Return non-nil when the heading was there, with point on its line.
+Otherwise add the heading at the end of the buffer, leave point on the
+empty line below it, and return nil."
+  (or (re-search-forward (autoslip-roam--heading-regexp heading) nil t)
+      (progn
+        (goto-char (point-max))
+        (unless (bolp) (insert "\n"))
+        (insert "\n* " heading "\n")
+        nil)))
+
 (defun autoslip-roam--link-under-heading-p (id heading)
   "Return non-nil when the current buffer links to ID under HEADING.
 The section of HEADING runs to the next heading of any level.  When
@@ -444,57 +481,39 @@ HEADING is nil, the whole buffer is searched."
         (if (null heading)
             (re-search-forward link nil t)
           (when (re-search-forward
-                 (concat "^\\*+ " (regexp-quote heading)) nil t)
-            (let ((end (save-excursion
-                         (forward-line 1)
-                         (if (re-search-forward "^\\*+ " nil t)
-                             (match-beginning 0)
-                           (point-max)))))
-              (re-search-forward link end t))))))))
+                 (autoslip-roam--heading-regexp heading) nil t)
+            (re-search-forward link (autoslip-roam--section-end) t)))))))
 
 (defun autoslip-roam--insert-backlink-headings (parent-node)
-  "Insert a visible-heading parent backlink to PARENT-NODE in the current buffer.
+  "Insert a visible parent link to PARENT-NODE in the current buffer.
 Do nothing when the link is already there."
-  (let* ((parent-id (org-roam-node-id parent-node))
-         (parent-title (org-roam-node-title parent-node))
-         (description (or autoslip-roam-parent-link-description parent-title)))
-   (unless (autoslip-roam--link-under-heading-p
-            parent-id autoslip-roam-backlink-heading)
-    (save-excursion
-      (goto-char (point-min))
-      ;; Skip past file-level properties
-      (while (and (not (eobp))
-                  (or (looking-at "^#\\+")
-                      (looking-at "^:[A-Z]+:")
-                      (looking-at "^$")))
-        (forward-line 1))
-
-      ;; If heading is specified, find or create it
-      (if autoslip-roam-backlink-heading
-          (progn
-            (unless (re-search-forward
-                     (concat "^\\*+ " (regexp-quote autoslip-roam-backlink-heading))
-                     nil t)
-              ;; Heading does not exist, create it
-              (goto-char (point-max))
-              (unless (bolp) (insert "\n"))
-              (insert "\n* " autoslip-roam-backlink-heading "\n"))
-            (end-of-line)
-            (insert "\n"))
-        ;; No heading, insert right after properties
-        (unless (bolp) (insert "\n")))
-
-      ;; Insert the backlink - use description only if non-empty
-      (if (and description (not (string-empty-p description)))
-          (insert (format "[[id:%s][%s]]\n" parent-id description))
-        (insert (format "[[id:%s]]\n" parent-id)))))))
+  (let ((parent-id (org-roam-node-id parent-node))
+        (description (or autoslip-roam-parent-link-description
+                         (org-roam-node-title parent-node))))
+    (unless (autoslip-roam--link-under-heading-p
+             parent-id autoslip-roam-backlink-heading)
+      (save-excursion
+        (goto-char (point-min))
+        ;; Skip past file-level properties
+        (while (and (not (eobp))
+                    (or (looking-at "^#\\+")
+                        (looking-at "^:[A-Z]+:")
+                        (looking-at "^$")))
+          (forward-line 1))
+        (if autoslip-roam-backlink-heading
+            (progn
+              (autoslip-roam--goto-or-create-heading
+               autoslip-roam-backlink-heading)
+              (end-of-line)
+              (insert "\n"))
+          ;; No heading, insert right after properties
+          (unless (bolp) (insert "\n")))
+        (insert (autoslip-roam--format-link parent-id description) "\n")))))
 
 (defun autoslip-roam--insert-backlink-properties (parent-node)
   "Record the parent link to PARENT-NODE in the top-level property drawer."
-  (let ((parent-id (org-roam-node-id parent-node)))
-    (save-excursion
-      (autoslip-roam--set-top-property
-       autoslip-roam-parent-property parent-id))))
+  (autoslip-roam--set-top-property autoslip-roam-parent-property
+                                   (org-roam-node-id parent-node)))
 
 (defun autoslip-roam--insert-backlink (parent-node)
   "Insert a backlink to PARENT-NODE in the current buffer.
@@ -512,14 +531,9 @@ of the section, so a link inserted there lands at the bottom of the
 list and any blank lines before the next heading stay below it.  When
 the existing links are separated by blank lines, one blank line is
 inserted first so the new link matches that layout."
-  (let* ((heading-end (line-end-position))
-         (section-end (save-excursion
-                        (forward-line 1)
-                        (if (re-search-forward "^\\*+ " nil t)
-                            (match-beginning 0)
-                          (point-max))))
-         spaced)
-    (goto-char section-end)
+  (let ((heading-end (line-end-position))
+        spaced)
+    (goto-char (autoslip-roam--section-end))
     (skip-chars-backward " \t\n" heading-end)
     (end-of-line)
     ;; The list is blank-line separated when the last entry is preceded
@@ -542,41 +556,30 @@ inserted first so the new link matches that layout."
 The new link goes at the bottom of the list of links under the heading,
 so the children stay in the order in which they were added.
 Do nothing when the link is already there."
-  (let* ((child-id (org-roam-node-id child-node))
-         (child-title (org-roam-node-title child-node))
-         (link-desc (or autoslip-roam-child-link-description child-title)))
+  (let ((child-id (org-roam-node-id child-node))
+        (description (or autoslip-roam-child-link-description
+                         (org-roam-node-title child-node))))
     (with-current-buffer (find-file-noselect parent-file)
-     (unless (autoslip-roam--link-under-heading-p
-              child-id autoslip-roam-forward-link-heading)
-      (save-excursion
-        (save-restriction
-          (widen)
-          ;; If heading is specified, find or create it
-          (if autoslip-roam-forward-link-heading
-              (let ((heading-re
-                     (concat "^\\*+ "
-                             (regexp-quote autoslip-roam-forward-link-heading))))
-                (goto-char (point-min))
-                (unless (re-search-forward heading-re nil t)
-                  ;; Heading does not exist, create it at end
-                  (goto-char (point-max))
-                  (unless (bolp) (insert "\n"))
-                  (insert "\n* " autoslip-roam-forward-link-heading "\n")
-                  (forward-line -1))
-                ;; Move below the last link already under the heading
-                (autoslip-roam--goto-end-of-link-list))
-            ;; No heading, insert at end of buffer
-            (goto-char (point-max))
-            (unless (bolp) (insert "\n"))
-            (insert "\n"))
-
-          ;; Insert the forward link - use description only if non-empty
-          (if (and link-desc (not (string-empty-p link-desc)))
-              (insert (format "[[id:%s][%s]]\n" child-id link-desc))
-            (insert (format "[[id:%s]]\n" child-id)))))
-      (save-buffer)
-      ;; Update org-roam database for this file
-      (org-roam-db-update-file parent-file)))))
+      (unless (autoslip-roam--link-under-heading-p
+               child-id autoslip-roam-forward-link-heading)
+        (save-excursion
+          (save-restriction
+            (widen)
+            (if autoslip-roam-forward-link-heading
+                (progn
+                  (goto-char (point-min))
+                  (unless (autoslip-roam--goto-or-create-heading
+                           autoslip-roam-forward-link-heading)
+                    ;; Step back from below the new heading onto its line.
+                    (forward-line -1))
+                  (autoslip-roam--goto-end-of-link-list))
+              ;; No heading, insert at end of buffer
+              (goto-char (point-max))
+              (unless (bolp) (insert "\n"))
+              (insert "\n"))
+            (insert (autoslip-roam--format-link child-id description) "\n")))
+        (save-buffer)
+        (org-roam-db-update-file parent-file)))))
 
 (defun autoslip-roam--section-body-bounds ()
   "Return (BEG END) of the body of the section that contains point.
@@ -586,11 +589,8 @@ and runs to the next heading of any level or to the end of the buffer."
     (end-of-line)
     (unless (re-search-backward "^\\*+ " nil t)
       (user-error "No heading above point; select the links as a region"))
-    (forward-line 1)
-    (list (point)
-          (if (re-search-forward "^\\*+ " nil t)
-              (match-beginning 0)
-            (point-max)))))
+    (list (line-beginning-position 2)
+          (autoslip-roam--section-end))))
 
 ;;;###autoload
 (defun autoslip-roam-reverse-link-list (beg end)
@@ -647,43 +647,32 @@ Dispatches on `autoslip-roam-link-storage'."
     ('properties (autoslip-roam--insert-forward-link-properties child-node parent-file))
     (_           (autoslip-roam--insert-forward-link-headings child-node parent-file))))
 
-(defun autoslip-roam--insert-crosslink (target-node source-node target-file)
+(defun autoslip-roam--insert-crosslink (_target-node source-node target-file)
   "Insert a reciprocal cross-link to SOURCE-NODE in TARGET-FILE.
-TARGET-NODE is the node receiving the reciprocal link.
 SOURCE-NODE is the node that initiated the link."
-  (let* ((source-id (org-roam-node-id source-node))
-         (source-title (org-roam-node-title source-node)))
+  (let ((source-id (org-roam-node-id source-node)))
     (with-current-buffer (find-file-noselect target-file)
       (save-excursion
-        ;; If heading is specified, find or create it
         (if autoslip-roam-crosslink-heading
             (progn
               (goto-char (point-min))
-              (unless (re-search-forward
-                       (concat "^\\*+ " (regexp-quote autoslip-roam-crosslink-heading))
-                       nil t)
-                ;; Heading does not exist, create it at end
-                (goto-char (point-max))
-                (unless (bolp) (insert "\n"))
-                (insert "\n* " autoslip-roam-crosslink-heading "\n"))
+              (autoslip-roam--goto-or-create-heading
+               autoslip-roam-crosslink-heading)
               (end-of-line)
               (insert "\n"))
           ;; No heading, insert at end of buffer
           (goto-char (point-max))
           (unless (bolp) (insert "\n"))
           (insert "\n"))
-
-        ;; Check if reciprocal link already exists
-        (let ((link-pattern (concat "\\[\\[id:" source-id "\\]")))
-          (unless (save-excursion
-                    (goto-char (point-min))
-                    (re-search-forward link-pattern nil t))
-            ;; Insert the reciprocal link - use title only if non-empty
-            (if (and source-title (not (string-empty-p source-title)))
-                (insert (format "[[id:%s][%s]]\n" source-id source-title))
-              (insert (format "[[id:%s]]\n" source-id))))))
+        ;; A link to the source anywhere in the file is enough.
+        (unless (save-excursion
+                  (goto-char (point-min))
+                  (re-search-forward (concat "\\[\\[id:" source-id "\\]")
+                                     nil t))
+          (insert (autoslip-roam--format-link
+                   source-id (org-roam-node-title source-node))
+                  "\n")))
       (save-buffer)
-      ;; Update org-roam database for this file
       (org-roam-db-update-file target-file))))
 
 (defun autoslip-roam--buffer-title ()
@@ -712,12 +701,28 @@ build the node from the ID and the #+title keyword of the buffer."
          :title title
          :file (buffer-file-name (buffer-base-buffer)))))))
 
+(defun autoslip-roam--link-child-and-parent (child-node parent-node)
+  "Link CHILD-NODE and PARENT-NODE to each other and save both files.
+The current buffer must visit the file of CHILD-NODE."
+  (autoslip-roam--insert-backlink parent-node)
+  (save-buffer)
+  (when-let* ((child-file (org-roam-node-file child-node)))
+    (org-roam-db-update-file child-file))
+  ;; This also updates the database entry of the parent.
+  (when-let* ((parent-file (org-roam-node-file parent-node)))
+    (autoslip-roam--insert-forward-link child-node parent-file)))
+
+(defun autoslip-roam--clear-pending-child ()
+  "Forget the parent and the title stored for the capture hook."
+  (setq autoslip-roam--pending-parent-node nil
+        autoslip-roam--pending-child-title nil))
+
 (defun autoslip-roam--process-new-node ()
   "Process newly created org-roam node for folgezettel backlinks.
 This function is called after a new node is created.
 Creates bidirectional links:
-- A link to the parent under '** Parent Note' in the child
-- A link to the child under '** Child Notes' in the parent"
+- A link to the parent under \"Parent Note\" in the child
+- A link to the child under \"Child Notes\" in the parent"
   (when-let* ((current-node (autoslip-roam--node-at-point-or-buffer))
               (title (org-roam-node-title current-node))
               (folgezettel (autoslip-roam--extract-from-title title))
@@ -730,23 +735,10 @@ Creates bidirectional links:
                autoslip-roam--pending-parent-node
              (autoslip-roam--find-parent-node parent-addr))))
       (when parent-node
-        ;; Insert backlink in current (child) note under "** Parent Note"
-        (autoslip-roam--insert-backlink parent-node)
-        (save-buffer)
-        ;; Update org-roam database for current (child) file
-        (when-let ((current-file (org-roam-node-file current-node)))
-          (org-roam-db-update-file current-file))
-
-        ;; Insert forward link in parent note under "** Child Notes"
-        (when-let ((parent-file (org-roam-node-file parent-node)))
-          (autoslip-roam--insert-forward-link current-node parent-file))
-
+        (autoslip-roam--link-child-and-parent current-node parent-node)
         (message "Created bidirectional links between '%s' and parent '%s'"
                  title (org-roam-node-title parent-node)))
-
-      ;; Clear the pending variables
-      (setq autoslip-roam--pending-parent-node nil)
-      (setq autoslip-roam--pending-child-title nil))))
+      (autoslip-roam--clear-pending-child))))
 
 (defun autoslip-roam-add-backlink-to-parent ()
   "Manually add a backlink to the parent note based on folgezettel in title.
@@ -755,32 +747,26 @@ Useful for existing notes or when automatic insertion fails."
   (interactive)
   ;; Sync database to ensure we have current data
   (autoslip-roam--maybe-sync-db)
-  (let ((current-node (org-roam-node-at-point)))
-    (if (not current-node)
-        (message "No org-roam node found at point")
-      (let ((title (org-roam-node-title current-node)))
-        (if (not title)
-            (message "Current node has no title")
-          (let ((folgezettel (autoslip-roam--extract-from-title title)))
-            (if (not folgezettel)
-                (message "No folgezettel pattern found in title: %s" title)
-              (let ((parent-addr (autoslip-roam--parse-address folgezettel)))
-                (if (not parent-addr)
-                    (message "Could not determine parent address for folgezettel: %s (this may be a root note with no parent)" folgezettel)
-                  (let ((parent-node (autoslip-roam--find-parent-node parent-addr)))
-                    (if (not parent-node)
-                        (message "Could not find parent note with address '%s'. Make sure a note exists with this folgezettel in its title." parent-addr)
-                      ;; Insert backlink in current note
-                      (autoslip-roam--insert-backlink parent-node)
-                      (save-buffer)
-                      ;; Update org-roam database for current file
-                      (when-let ((current-file (org-roam-node-file current-node)))
-                        (org-roam-db-update-file current-file))
-                      ;; Insert forward link in parent note (this will update parent's DB entry)
-                      (when-let ((parent-file (org-roam-node-file parent-node)))
-                        (autoslip-roam--insert-forward-link current-node parent-file))
-                      (message "Inserted bidirectional links with parent note: %s"
-                               (org-roam-node-title parent-node)))))))))))))
+  (let* ((node (org-roam-node-at-point))
+         (title (and node (org-roam-node-title node)))
+         (address (autoslip-roam--extract-from-title title))
+         (parent-address (autoslip-roam--parse-address address))
+         (parent (autoslip-roam--find-parent-node parent-address)))
+    (cond
+     ((not node)
+      (message "No org-roam node found at point"))
+     ((not title)
+      (message "Current node has no title"))
+     ((not address)
+      (message "No folgezettel pattern found in title: %s" title))
+     ((not parent-address)
+      (message "Could not determine parent address for folgezettel: %s (this may be a root note with no parent)" address))
+     ((not parent)
+      (message "Could not find parent note with address '%s'. Make sure a note exists with this folgezettel in its title." parent-address))
+     (t
+      (autoslip-roam--link-child-and-parent node parent)
+      (message "Inserted bidirectional links with parent note: %s"
+               (org-roam-node-title parent))))))
 
 ;;; Validation Functions
 
@@ -832,21 +818,22 @@ changes are seen.  Otherwise the text is read into a temporary buffer."
              (when (and ,buffer (not (buffer-modified-p ,buffer)))
                (kill-buffer ,buffer))))))))
 
+(defun autoslip-roam--title-begins-with-p (address node)
+  "Return non-nil when the title of NODE begins with ADDRESS."
+  (string-prefix-p address (string-trim-left (org-roam-node-title node))))
+
 (defun autoslip-roam--address-table ()
   "Return a hash table that maps each folgezettel address to its node.
 When an address is found in two titles, the title that begins with the
 address wins.  Otherwise the first note wins."
   (let ((table (make-hash-table :test #'equal)))
     (dolist (node (org-roam-node-list))
-      (when-let* ((title (org-roam-node-title node))
-                  (address (autoslip-roam--extract-from-title title)))
+      (when-let* ((address (autoslip-roam--node-address node)))
         (let ((existing (gethash address table)))
           (when (or (null existing)
-                    (and (string-prefix-p address (string-trim-left title))
-                         (not (string-prefix-p
-                               address
-                               (string-trim-left
-                                (org-roam-node-title existing))))))
+                    (and (autoslip-roam--title-begins-with-p address node)
+                         (not (autoslip-roam--title-begins-with-p
+                               address existing))))
             (puthash address node table)))))
     table))
 
@@ -880,13 +867,10 @@ are not listed, because there is nothing to link them to."
                            :backlink backlink :forward forward)
                      missing))))))
      table)
-    (sort missing
-          (lambda (a b)
-            (autoslip-roam--compare-addresses
-             (autoslip-roam--extract-from-title
-              (org-roam-node-title (plist-get a :child)))
-             (autoslip-roam--extract-from-title
-              (org-roam-node-title (plist-get b :child))))))))
+    (autoslip-roam--sort-by-address
+     missing
+     (lambda (item)
+       (autoslip-roam--node-address (plist-get item :child))))))
 
 (defun autoslip-roam--repair-one (item)
   "Add the links that ITEM says are missing.
@@ -1284,7 +1268,28 @@ Returns nil with an error message if PARENT-ADDRESS is invalid."
                          (or highest ""))))))))))
 
 
-;;;###autoload
+(defun autoslip-roam--checked-child-address (parent-node address)
+  "Return ADDRESS when a child of PARENT-NODE can take it.
+A nil ADDRESS stands for the next free child address.  Signal a
+`user-error' when the parent has no address, or when ADDRESS is not a
+valid child address or is already in use."
+  (let* ((parent-address (or (autoslip-roam--node-address parent-node)
+                             (user-error
+                              "Parent note has no folgezettel address in its title: %s"
+                              (org-roam-node-title parent-node))))
+         (address (or address
+                      (car (autoslip-roam-suggest-next-child parent-address))
+                      (user-error "Could not suggest a child address for '%s'"
+                                  parent-address))))
+    (when-let* ((errors (autoslip-roam-validate-new-child
+                         parent-address address)))
+      (user-error "Invalid child address '%s': %s"
+                  address (string-join errors "; ")))
+    (when-let* ((existing (autoslip-roam--index-exists-p address)))
+      (user-error "Address '%s' is already used by \"%s\""
+                  address (org-roam-node-title existing)))
+    address))
+
 (defun autoslip-roam-create-child (parent-node title &optional address immediate templates)
   "Create a child note of PARENT-NODE with TITLE and link the two notes.
 This is the non-interactive core of `autoslip-roam-insert-next-child'.
@@ -1305,101 +1310,79 @@ a valid child of the parent, or when ADDRESS is already in use.
 Return the new org-roam node when IMMEDIATE is non-nil and the node can
 be found after the capture.  Otherwise return nil, because the capture
 is still open."
-  (let* ((parent-title (org-roam-node-title parent-node))
-         (parent-fz (autoslip-roam--extract-from-title parent-title)))
-    (unless parent-fz
-      (user-error "Parent note has no folgezettel address in its title: %s"
-                  parent-title))
-    (let* ((address (or address
-                        (car (autoslip-roam-suggest-next-child parent-fz))))
-           (errors (and address
-                        (autoslip-roam-validate-new-child parent-fz address)))
-           (existing (and address (null errors)
-                          (autoslip-roam--index-exists-p address))))
-      (cond
-       ((null address)
-        (user-error "Could not suggest a child address for '%s'" parent-fz))
-       (errors
-        (user-error "Invalid child address '%s': %s"
-                    address (string-join errors "; ")))
-       (existing
-        (user-error "Address '%s' is already used by \"%s\""
-                    address (org-roam-node-title existing))))
-      (let* ((full-title (if (or (null title) (string-empty-p title))
-                             address
-                           (concat address " " title)))
-             (node (org-roam-node-create :title full-title))
-             (templates (or templates org-roam-capture-templates))
-             (templates (if immediate
-                            (list (append (car templates)
-                                          '(:immediate-finish t)))
-                          templates)))
-        ;; Store parent node information for the capture hook
-        (setq autoslip-roam--pending-parent-node parent-node)
-        (setq autoslip-roam--pending-child-title full-title)
-        (condition-case err
-            (org-roam-capture- :node node :templates templates)
-          ;; Do not leave a stale parent behind when the capture fails,
-          ;; for example because of a malformed capture template.
-          (error
-           (setq autoslip-roam--pending-parent-node nil)
-           (setq autoslip-roam--pending-child-title nil)
-           (signal (car err) (cdr err))))
-        (when immediate
-          ;; The database may not know the new file yet, for example
-          ;; when `org-roam-db-autosync-mode' is off.  Sync once if needed.
-          (let ((id (org-roam-node-id node)))
-            (or (and id (org-roam-node-from-id id))
-                (progn (org-roam-db-sync)
-                       (or (and id (org-roam-node-from-id id))
-                           (autoslip-roam--index-exists-p address))))))))))
+  (let* ((address (autoslip-roam--checked-child-address parent-node address))
+         (full-title (if (or (null title) (string-empty-p title))
+                         address
+                       (concat address " " title)))
+         (node (org-roam-node-create :title full-title))
+         (templates (or templates org-roam-capture-templates))
+         (templates (if immediate
+                        (list (append (car templates)
+                                      '(:immediate-finish t)))
+                      templates)))
+    ;; Store parent node information for the capture hook
+    (setq autoslip-roam--pending-parent-node parent-node
+          autoslip-roam--pending-child-title full-title)
+    (condition-case err
+        (org-roam-capture- :node node :templates templates)
+      ;; Do not leave a stale parent behind when the capture fails,
+      ;; for example because of a malformed capture template.
+      (error
+       (autoslip-roam--clear-pending-child)
+       (signal (car err) (cdr err))))
+    (when immediate
+      ;; The database may not know the new file yet, for example
+      ;; when `org-roam-db-autosync-mode' is off.  Sync once if needed.
+      (let ((id (org-roam-node-id node)))
+        (or (and id (org-roam-node-from-id id))
+            (progn (org-roam-db-sync)
+                   (or (and id (org-roam-node-from-id id))
+                       (autoslip-roam--index-exists-p address))))))))
 
 (defun autoslip-roam-insert-next-child ()
   "Interactively create a new child note with suggested folgezettel.
 Prompts for numeric or alphabetic suffix, validates the choice,
 checks for duplicate indexes, prompts for a title, and creates the note.
 Automatically creates bidirectional links between the new child and its parent:
-- A link to the parent under '** Parent Note' in the child
-- A link to the child under '** Child Notes' in the parent"
+- A link to the parent under \"Parent Note\" in the child
+- A link to the child under \"Child Notes\" in the parent"
   (interactive)
   ;; Sync database to ensure we have current data
   (autoslip-roam--maybe-sync-db)
-  (if-let* ((current-node (org-roam-node-at-point))
-            (title (org-roam-node-title current-node))
-            (current-fz (autoslip-roam--extract-from-title title)))
-      (let ((suggestions (autoslip-roam-suggest-next-child current-fz)))
-        (if (null suggestions)
-            (message "Could not generate suggestions for '%s'.
-Check if it's a valid address." current-fz)
-          (let* ((choice (completing-read
-                          (format "Choose next child address (parent: %s): " current-fz)
-                          suggestions
-                          nil nil nil nil (car suggestions)))
-                 (errors (autoslip-roam-validate-new-child current-fz choice)))
-            (cond
-             ;; Validation errors
-             (errors
-              (message "Invalid child address '%s':\n%s" choice (string-join errors "\n"))
-              (when (y-or-n-p "Would you like to try again with a valid address? ")
-                (autoslip-roam-insert-next-child)))
-             ;; Duplicate index
-             ((not (autoslip-roam-check-duplicate-index choice))
-              (when (y-or-n-p "Would you like to try again with a different address? ")
-                (autoslip-roam-insert-next-child)))
-             ;; Valid and available - prompt for title and create the note
-             (t
-              (let ((note-title (read-string (format "Enter title for %s: " choice))))
-                ;; The shared core stores the parent for the capture hook
-                ;; and starts the capture.
-                (autoslip-roam-create-child current-node note-title choice)))))))
-    (message "Current note does not have a valid folgezettel address in title: %s"
-             (if (and (org-roam-node-at-point)
-                      (org-roam-node-title (org-roam-node-at-point)))
-                 (org-roam-node-title (org-roam-node-at-point))
-               "(no node at point)"))))
+  (let* ((node (org-roam-node-at-point))
+         (title (and node (org-roam-node-title node)))
+         (address (autoslip-roam--extract-from-title title))
+         (suggestions (and address
+                           (autoslip-roam-suggest-next-child address))))
+    (cond
+     ((not address)
+      (message "Current note does not have a valid folgezettel address in title: %s"
+               (or title "(no node at point)")))
+     ((not suggestions)
+      (message "Could not generate suggestions for '%s'.
+Check if it's a valid address." address))
+     (t
+      (let* ((choice (completing-read
+                      (format "Choose next child address (parent: %s): " address)
+                      suggestions
+                      nil nil nil nil (car suggestions)))
+             (errors (autoslip-roam-validate-new-child address choice)))
+        (cond
+         (errors
+          (message "Invalid child address '%s':\n%s" choice (string-join errors "\n"))
+          (when (y-or-n-p "Would you like to try again with a valid address? ")
+            (autoslip-roam-insert-next-child)))
+         ((not (autoslip-roam-check-duplicate-index choice))
+          (when (y-or-n-p "Would you like to try again with a different address? ")
+            (autoslip-roam-insert-next-child)))
+         (t
+          (autoslip-roam-create-child
+           node
+           (read-string (format "Enter title for %s: " choice))
+           choice))))))))
 
-(defun autoslip-roam--handle-crosslink-insertion (link &optional description)
-  "Handle bidirectional link creation after inserting LINK with DESCRIPTION.
+(defun autoslip-roam--handle-crosslink-insertion (link &optional _description)
+  "Create the reciprocal link after LINK was inserted in the current note.
 This function is called via advice after `org-insert-link'."
   (when (and autoslip-roam-auto-crosslink
              (org-roam-node-at-point)
@@ -1410,12 +1393,11 @@ This function is called via advice after `org-insert-link'."
            (source-node (org-roam-node-at-point)))
       (when (and target-node source-node
                  (not (string= (org-roam-node-id source-node)
-                              (org-roam-node-id target-node))))
-        (let ((target-file (org-roam-node-file target-node)))
-          (when target-file
-            (autoslip-roam--insert-crosslink target-node source-node target-file)
-            (message "Created reciprocal link in: %s"
-                     (org-roam-node-title target-node))))))))
+                               (org-roam-node-id target-node))))
+        (when-let* ((target-file (org-roam-node-file target-node)))
+          (autoslip-roam--insert-crosslink target-node source-node target-file)
+          (message "Created reciprocal link in: %s"
+                   (org-roam-node-title target-node)))))))
 
 (defun autoslip-roam--org-insert-link-advice (orig-fun &rest args)
   "Advice function to wrap `org-insert-link' for bidirectional linking.
