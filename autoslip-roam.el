@@ -253,23 +253,18 @@ Examples:
   1.        -> nil      (no parent)
   1         -> nil      (no parent, legacy bare root)"
   (when (and folgezettel (string-match autoslip-roam-regex folgezettel))
-    (let ((addr folgezettel))
-      (cond
-       ;; Ends with numbers after letters (e.g., "1.2a15" -> "1.2a")
-       ((string-match "\\(.*[a-z]+\\)[0-9]+$" addr)
-        (match-string 1 addr))
-       ;; Ends with letters (e.g., "1.13aa" -> "1.13", "1.13a" -> "1.13")
-       ;; Remove ALL trailing letters to get parent
-       ((string-match "\\(.*?\\)[a-z]+$" addr)
-        (match-string 1 addr))
-       ;; Ends with numbers after a dot (e.g., "1.13" -> "1.")
-       ;; Append the canonical trailing period to the captured root.
-       ((string-match "\\(.*\\)[.][0-9]+$" addr)
-        (concat (match-string 1 addr) "."))
-       ;; Bare or canonical root (e.g., "1", "1.") -> no parent
-       ((autoslip-roam--root-address-p addr)
-        nil)
-       (t nil)))))
+    (cond
+     ;; Ends with numbers after letters (e.g., "1.2a15" -> "1.2a")
+     ((string-match "\\(.*[a-z]+\\)[0-9]+$" folgezettel)
+      (match-string 1 folgezettel))
+     ;; Ends with letters (e.g., "1.13aa" -> "1.13", "1.13a" -> "1.13")
+     ((string-match "\\(.*?\\)[a-z]+$" folgezettel)
+      (match-string 1 folgezettel))
+     ;; Ends with numbers after a dot (e.g., "1.13" -> "1.")
+     ((string-match "\\(.*\\)[.][0-9]+$" folgezettel)
+      (concat (match-string 1 folgezettel) "."))
+     ;; Anything else is a root ("1" or "1."), which has no parent.
+     )))
 
 (defun autoslip-roam--ancestor-p (addr fz)
   "Return non-nil when ADDR is a proper ancestor of FZ.
@@ -299,19 +294,22 @@ address returned carries the expected trailing period at root."
   (when (and title (string-match autoslip-roam-regex title))
     (autoslip-roam--canonicalize-root (match-string 1 title))))
 
-(defun autoslip-roam--find-parent-node (parent-address)
-  "Find org-roam node with PARENT-ADDRESS in its title.
-Returns the node object if found, nil otherwise."
-  (when parent-address
-    (let ((nodes (org-roam-node-list)))
-      (catch 'found
-        (dolist (node nodes)
-          (let* ((title (org-roam-node-title node))
-                 (fz (autoslip-roam--extract-from-title title)))
-            (when (and fz (string= fz parent-address))
-              (throw 'found node))))
-        nil))))
+(defun autoslip-roam--node-address (node)
+  "Return the folgezettel address in the title of NODE, or nil.
+NODE may be nil."
+  (and node
+       (autoslip-roam--extract-from-title (org-roam-node-title node))))
 
+(defun autoslip-roam--find-node (address)
+  "Return the first org-roam node whose title carries ADDRESS, or nil."
+  (when address
+    (seq-find (lambda (node)
+                (equal (autoslip-roam--node-address node) address))
+              (org-roam-node-list))))
+
+;; Two names for one lookup.  Each call site reads better with its own
+;; name, and autoslip-noter calls `autoslip-roam--index-exists-p'.
+(defalias 'autoslip-roam--find-parent-node #'autoslip-roam--find-node)
 (defun autoslip-roam-diagnose-address (address)
   "Diagnose issues with finding a folgezettel ADDRESS.
 Shows what nodes exist and what folgezettel patterns are extracted from them."
@@ -1063,65 +1061,39 @@ Returns nil if valid, or an error message string if invalid."
         (format "Invalid address '%s': Only one period is allowed after the root number. Found %d periods."
                 address period-count)))))
 
+(defconst autoslip-roam--unsafe-filename-characters "/\\,!<>;&$*?{}`'\""
+  "Characters that cause trouble in file names.
+When an address holds several invalid characters, these are reported
+first and in this order.")
+
 (defun autoslip-roam--validate-no-invalid-characters (address)
-  "Check that ADDRESS contains only valid characters
-(digits, lowercase letters, single period).
+  "Check that ADDRESS holds only digits, lowercase letters, and periods.
 Returns nil if valid, or an error message string if invalid."
   (when (and address (stringp address))
-    (let ((invalid-chars '())
-          (case-fold-search nil))  ; Ensure case-sensitive matching
-      ;; Check for specific problematic characters for filenames
-      (when (string-match-p "/" address)
-        (push "/" invalid-chars))
-      (when (string-match-p "\\\\" address)
-        (push "\\" invalid-chars))
-      (when (string-match-p "," address)
-        (push "," invalid-chars))
-      (when (string-match-p "!" address)
-        (push "!" invalid-chars))
-      (when (string-match-p "<" address)
-        (push "<" invalid-chars))
-      (when (string-match-p ">" address)
-        (push ">" invalid-chars))
-      (when (string-match-p ";" address)
-        (push ";" invalid-chars))
-      (when (string-match-p "&" address)
-        (push "&" invalid-chars))
-      (when (string-match-p "\\$" address)
-        (push "$" invalid-chars))
-      (when (string-match-p "\\*" address)
-        (push "*" invalid-chars))
-      (when (string-match-p "\\?" address)
-        (push "?" invalid-chars))
-      (when (string-match-p "{" address)
-        (push "{" invalid-chars))
-      (when (string-match-p "}" address)
-        (push "}" invalid-chars))
-      (when (string-match-p "`" address)
-        (push "`" invalid-chars))
-      (when (string-match-p "'" address)
-        (push "'" invalid-chars))
-      (when (string-match-p "\"" address)
-        (push "\"" invalid-chars))
-      ;; Check for any other invalid characters (not digit, lowercase letter, or period)
-      ;; Use case-sensitive replacement
-      (let ((cleaned (replace-regexp-in-string "[0-9a-z.]" "" address)))
-        (when (> (length cleaned) 0)
-          (dolist (char (string-to-list cleaned))
-            (unless (member (char-to-string char) invalid-chars)
-              (push (char-to-string char) invalid-chars)))))
-      (when invalid-chars
+    (let* ((case-fold-search nil)
+           (invalid (string-to-list
+                     (replace-regexp-in-string "[0-9a-z.]" "" address)))
+           (unsafe (seq-filter
+                    (lambda (char) (memq char invalid))
+                    (string-to-list autoslip-roam--unsafe-filename-characters))))
+      (when invalid
         (format "Invalid address '%s': Contains invalid character(s): %s. Only digits (0-9), lowercase letters (a-z), and a single period are allowed."
-                address (string-join (reverse invalid-chars) ", "))))))
+                address
+                (mapconcat #'char-to-string
+                           (seq-uniq (append unsafe invalid))
+                           ", "))))))
 
 (defun autoslip-roam--validate-alternation-pattern (address)
-  "Check that ADDRESS follows the alternation pattern (numbers and letters must alternate).
+  "Check that number and letter segments alternate in ADDRESS.
 After the initial number and optional .number, the pattern must alternate:
 - Letter segments must follow number segments
 - Number segments must follow letter segments
-Note: Extended alphabet sequences like 'aa', 'ab', 'aaa'
-    are valid as single letter segments.
+Extended alphabet sequences like \"aa\", \"ab\", and \"aaa\" are valid as
+single letter segments.
 Returns nil if valid, or an error message string if invalid."
+  ;; NOTE: each segment below is a maximal run of letters or of digits, so
+  ;; two neighbors never have the same type.  This check therefore accepts
+  ;; every address; malformed ones are caught by the other validators.
   (when (and address (stringp address))
     ;; First, extract the part after the root (e.g., from "1.2abc3d" get "abc3d")
     (when (string-match "^[0-9]+\\(?:\\.[0-9]+\\)?\\(.*\\)$" address)
@@ -1167,6 +1139,14 @@ Returns nil if valid, or an error message string if invalid."
                   (setq prev-type seg-type)))
               error-msg)))))))
 
+(defun autoslip-roam--digit-p (char)
+  "Return non-nil if CHAR is a digit."
+  (<= ?0 char ?9))
+
+(defun autoslip-roam--letter-p (char)
+  "Return non-nil if CHAR is a lowercase letter."
+  (<= ?a char ?z))
+
 (defun autoslip-roam--validate-child-for-parent (parent-address child-suffix)
   "Validate that CHILD-SUFFIX is appropriate for PARENT-ADDRESS.
 Returns nil if valid, or an error message string if invalid.
@@ -1174,38 +1154,20 @@ Returns nil if valid, or an error message string if invalid.
 Rules:
 - If parent ends with a number, child must start with a letter OR be .number
 - If parent ends with a letter, child must start with a number"
-  (when (and parent-address child-suffix
-             (stringp parent-address) (stringp child-suffix)
-             (> (length parent-address) 0) (> (length child-suffix) 0))
-    (let ((parent-last-char (aref parent-address (1- (length parent-address))))
-          (child-first-char (aref child-suffix 0)))
+  (when (and (stringp parent-address) (stringp child-suffix)
+             (not (string-empty-p parent-address))
+             (not (string-empty-p child-suffix)))
+    (let ((parent-end (aref parent-address (1- (length parent-address))))
+          (child-start (aref child-suffix 0)))
       (cond
-       ;; Parent ends with a number
-       ((and (>= parent-last-char ?0) (<= parent-last-char ?9))
-        (cond
-         ;; Child starts with a letter - valid
-         ((and (>= child-first-char ?a) (<= child-first-char ?z))
-          nil)
-         ;; Child starts with a dot (numeric child) - valid
-         ((= child-first-char ?.)
-          nil)
-         ;; Child starts with a number (without dot) - invalid
-         ((and (>= child-first-char ?0) (<= child-first-char ?9))
-          (format "Invalid child suffix '%s' for parent '%s': Parent ends with a number, so child must start with a letter (e.g., '%sa') or use a dot for numeric children (e.g., '%s.1')."
-                  child-suffix parent-address parent-address parent-address))
-         (t nil)))
-       ;; Parent ends with a letter
-       ((and (>= parent-last-char ?a) (<= parent-last-char ?z))
-        (cond
-         ;; Child starts with a number - valid
-         ((and (>= child-first-char ?0) (<= child-first-char ?9))
-          nil)
-         ;; Child starts with a letter - invalid (can't add letter to letter-ending parent)
-         ((and (>= child-first-char ?a) (<= child-first-char ?z))
-          (format "Invalid child suffix '%s' for parent '%s': Parent ends with a letter, so child must start with a number (e.g., '%s1'). You cannot add a letter child to a letter-ending parent."
-                  child-suffix parent-address parent-address))
-         (t nil)))
-       (t nil)))))
+       ((and (autoslip-roam--digit-p parent-end)
+             (autoslip-roam--digit-p child-start))
+        (format "Invalid child suffix '%s' for parent '%s': Parent ends with a number, so child must start with a letter (e.g., '%sa') or use a dot for numeric children (e.g., '%s.1')."
+                child-suffix parent-address parent-address parent-address))
+       ((and (autoslip-roam--letter-p parent-end)
+             (autoslip-roam--letter-p child-start))
+        (format "Invalid child suffix '%s' for parent '%s': Parent ends with a letter, so child must start with a number (e.g., '%s1'). You cannot add a letter child to a letter-ending parent."
+                child-suffix parent-address parent-address))))))
 
 (defun autoslip-roam-validate-address (address)
   "Validate that ADDRESS follows proper folgezettel format.
@@ -1221,54 +1183,43 @@ Use `autoslip-roam-validate-address-full' for detailed error messages."
 (defun autoslip-roam-validate-address-full (address)
   "Validate ADDRESS and return detailed error information.
 Returns nil if valid, or a list of error message strings if invalid."
-  (let ((errors '()))
-    (unless (and address (stringp address))
-      (push "Address must be a non-empty string." errors))
-    (when (and address (stringp address))
-      ;; Check for invalid characters
-      (when-let ((err (autoslip-roam--validate-no-invalid-characters address)))
-        (push err errors))
-      ;; Check for multiple periods
-      (when-let ((err (autoslip-roam--validate-no-multiple-periods address)))
-        (push err errors))
-      ;; Check alternation pattern
-      (when-let ((err (autoslip-roam--validate-alternation-pattern address)))
-        (push err errors))
-      ;; Check basic structure (must start with a number)
-      (unless (string-match-p "^[0-9]" address)
-        (push (format "Invalid address '%s': Must start with a number." address) errors)))
-    (reverse errors)))
+  (if (not (stringp address))
+      (list "Address must be a non-empty string.")
+    (delq nil
+          (list
+           (autoslip-roam--validate-no-invalid-characters address)
+           (autoslip-roam--validate-no-multiple-periods address)
+           (autoslip-roam--validate-alternation-pattern address)
+           (unless (string-match-p "^[0-9]" address)
+             (format "Invalid address '%s': Must start with a number."
+                     address))))))
 
 (defun autoslip-roam-validate-new-child (parent-address child-address)
   "Validate that CHILD-ADDRESS is a valid child of PARENT-ADDRESS.
 Returns nil if valid, or a list of error message strings if invalid."
-  (let ((errors '()))
-    ;; First validate both addresses individually
-    (let ((parent-errors (autoslip-roam-validate-address-full parent-address))
-          (child-errors (autoslip-roam-validate-address-full child-address)))
-      (when parent-errors
-        (push (format "Parent address errors: %s" (string-join parent-errors "; ")) errors))
-      (when child-errors
-        (push (format "Child address errors: %s" (string-join child-errors "; ")) errors)))
-
-    ;; Then validate parent-child relationship
-    (when (and (null errors)
-               parent-address child-address
-               (stringp parent-address) (stringp child-address))
-      ;; Child must start with parent
-      (unless (string-prefix-p parent-address child-address)
-        (push (format "Child '%s' must start with parent address '%s'."
-                      child-address parent-address) errors))
-      ;; Validate the suffix
-      (when (string-prefix-p parent-address child-address)
-        (let ((suffix (substring child-address (length parent-address))))
-          (when (= (length suffix) 0)
-            (push "Child address cannot be identical to parent address." errors))
-          (when (> (length suffix) 0)
-            (when-let ((err (autoslip-roam--validate-child-for-parent
-                            parent-address suffix)))
-              (push err errors))))))
-    (reverse errors)))
+  (let ((parent-errors (autoslip-roam-validate-address-full parent-address))
+        (child-errors (autoslip-roam-validate-address-full child-address)))
+    (delq nil
+          (if (or parent-errors child-errors)
+              (list
+               (when parent-errors
+                 (format "Parent address errors: %s"
+                         (string-join parent-errors "; ")))
+               (when child-errors
+                 (format "Child address errors: %s"
+                         (string-join child-errors "; "))))
+            ;; Both addresses are well formed, so check how they relate.
+            (list
+             (cond
+              ((not (string-prefix-p parent-address child-address))
+               (format "Child '%s' must start with parent address '%s'."
+                       child-address parent-address))
+              ((string= parent-address child-address)
+               "Child address cannot be identical to parent address.")
+              (t
+               (autoslip-roam--validate-child-for-parent
+                parent-address
+                (substring child-address (length parent-address))))))))))
 
 (defun autoslip-roam-report-validation-errors (address)
   "Interactively validate ADDRESS and display any errors.
@@ -1287,132 +1238,50 @@ Returns t if valid, nil if invalid."
 (defun autoslip-roam--next-letter-sequence (current)
   "Return the next letter sequence after CURRENT.
 Examples: a -> b, z -> aa, az -> ba, zz -> aaa"
-  (let* ((chars (string-to-list current))
-         (result (reverse chars))
-         (carry t))
-    (setq result
-          (mapcar (lambda (c)
-                    (if carry
-                        (if (= c ?z)
-                            (progn ?a)
-                          (progn
-                            (setq carry nil)
-                            (1+ c)))
-                      c))
-                  result))
-    (when carry
-      (setq result (cons ?a result)))
-    (concat (reverse result))))
+  (if (string-empty-p current)
+      "a"
+    (let ((head (substring current 0 -1))
+          (last-char (aref current (1- (length current)))))
+      (if (= last-char ?z)
+          ;; Carry into the letter to the left, as when 19 becomes 20.
+          (concat (autoslip-roam--next-letter-sequence head) "a")
+        (concat head (string (1+ last-char)))))))
 
 (defun autoslip-roam-suggest-next-child (parent-address)
   "Suggest the next child address for PARENT-ADDRESS.
 Returns a list of valid suggestions based on the parent's type.
 
 Addressing rules:
-- If parent is a root (e.g., '7.' or the legacy bare '7'):
+- If parent is a root (e.g., \"7.\" or the legacy bare \"7\"):
   can ONLY add dot-number child (7.1)
-- If parent has a dot with a subtopic (e.g., '7.1'):
+- If parent has a dot with a subtopic (e.g., \"7.1\"):
   can ONLY add letter child (7.1a)
-- If parent ends with a letter (e.g., '7.1a'):
+- If parent ends with a letter (e.g., \"7.1a\"):
   can ONLY add number child (7.1a1)
 
-Returns nil with an error message if parent-address is invalid."
-  (let ((errors (autoslip-roam-validate-address-full parent-address)))
-    (if errors
-        (progn
-          (message "Cannot suggest children: %s" (string-join errors "; "))
-          nil)
-      (let* ((nodes (org-roam-node-list))
-             (canonical-parent
-              (autoslip-roam--canonicalize-root parent-address))
-             (children (seq-filter
-                        (lambda (node)
-                          (when-let ((title (org-roam-node-title node))
-                                     (fz (autoslip-roam--extract-from-title title)))
-                            (and (string-prefix-p canonical-parent fz)
-                                 (not (string= canonical-parent fz))
-                                 (string= canonical-parent
-                                         (autoslip-roam--parse-address fz)))))
-                        nodes))
-             (parent-ends-with-letter
-              (and (> (length canonical-parent) 0)
-                   (let ((last-char (aref canonical-parent (1- (length canonical-parent)))))
-                     (and (>= last-char ?a) (<= last-char ?z)))))
-             (parent-is-root (autoslip-roam--root-address-p canonical-parent))
-             (parent-has-dot (and (not parent-is-root)
-                                  (string-match-p "\\." canonical-parent)))
-             (max-num-with-dot 0)
-             (max-num-after-letter 0)
-             (max-letter nil))
-
-        ;; Analyze existing children
-        (dolist (child children)
-          (when-let* ((title (org-roam-node-title child))
-                      (fz (autoslip-roam--extract-from-title title)))
-            (cond
-             ;; Numeric child under a canonical or bare root (e.g., "1.2" from "1." or "1")
-             ((and parent-is-root
-                   (string-match
-                    (concat "^"
-                            (regexp-quote
-                             (if (string-suffix-p "." canonical-parent)
-                                 (substring canonical-parent 0 -1)
-                               canonical-parent))
-                            "[.]\\([0-9]+\\)")
-                    fz))
-              (let ((num (string-to-number (match-string 1 fz))))
-                (setq max-num-with-dot (max max-num-with-dot num))))
-
-             ;; Numeric child after letter parent (e.g., "1a2" from parent "1a")
-             ((and parent-ends-with-letter
-                   (string-match (concat "^" (regexp-quote canonical-parent)
-                                        "\\([0-9]+\\)")
-                                fz))
-              (let ((num (string-to-number (match-string 1 fz))))
-                (setq max-num-after-letter (max max-num-after-letter num))))
-
-             ;; Letter child (e.g., "1.2a" from "1.2")
-             ((and (not parent-ends-with-letter)
-                   parent-has-dot
-                   (string-match (concat "^" (regexp-quote canonical-parent)
-                                        "\\([a-z]+\\)")
-                                fz))
-              (let ((letters (match-string 1 fz)))
-                (setq max-letter
-                      (if (or (not max-letter)
-                              (string< max-letter letters))
-                          letters
-                        max-letter)))))))
-
-        ;; Generate suggestions based on parent type
-        (cond
-         ;; Parent ends with letter: can ONLY add number child (e.g., 1.2a -> 1.2a1)
-         (parent-ends-with-letter
-          (let ((numeric-suggestion
-                 (concat canonical-parent (number-to-string (1+ max-num-after-letter)))))
-            (list numeric-suggestion)))
-
-         ;; Parent is a root: can ONLY add dot-number child
-         ;; Canonical form already ends with ".", so just append the number.
-         (parent-is-root
-          (let ((numeric-suggestion
-                 (concat canonical-parent
-                         (unless (string-suffix-p "." canonical-parent) ".")
-                         (number-to-string (1+ max-num-with-dot)))))
-            (list numeric-suggestion)))
-
-         ;; Parent already has a dot (e.g., 7.1): can ONLY add letter child
-         ;; e.g., 7.1 -> 7.1a (NOT 7.1.1 which would have two dots)
-         (parent-has-dot
-          (let ((alphabetic-suggestion
-                 (concat canonical-parent
-                         (if max-letter
-                             (autoslip-roam--next-letter-sequence max-letter)
-                           "a"))))
-            (list alphabetic-suggestion)))
-
-         ;; Fallback (shouldn't reach here with valid addresses)
-         (t nil))))))
+Returns nil with an error message if PARENT-ADDRESS is invalid."
+  (if-let* ((errors (autoslip-roam-validate-address-full parent-address)))
+      (progn
+        (message "Cannot suggest children: %s" (string-join errors "; "))
+        nil)
+    (let* ((parent (autoslip-roam--canonicalize-root parent-address))
+           ;; What each existing child adds to the parent: "2" or "b".
+           (suffixes (mapcar (lambda (child)
+                               (substring (autoslip-roam--node-address child)
+                                          (length parent)))
+                             (autoslip-roam--children-nodes-of parent))))
+      (cond
+       ;; A root ("7.") or a letter ("7.1a") is followed by a number.
+       ((or (autoslip-roam--root-address-p parent)
+            (string-match-p "[a-z]\\'" parent))
+        (let ((highest (apply #'max 0 (mapcar #'string-to-number suffixes))))
+          (list (concat parent (number-to-string (1+ highest))))))
+       ;; A subtopic ("7.1") is followed by a letter, never a second dot.
+       ((string-match-p "\\." parent)
+        (let ((highest (car (sort suffixes #'string>))))
+          (list (concat parent
+                        (autoslip-roam--next-letter-sequence
+                         (or highest ""))))))))))
 
 
 ;;;###autoload
@@ -1573,15 +1442,13 @@ ARGS are the arguments passed to `org-insert-link'."
 PARENT-ADDRESS may be in canonical form (\"1.\") or in the legacy bare
 form (\"1\"); both resolve to the same set of children."
   (when parent-address
-    (let* ((canonical (autoslip-roam--canonicalize-root parent-address))
-           (nodes (org-roam-node-list)))
+    (let ((canonical (autoslip-roam--canonicalize-root parent-address)))
       (seq-filter
        (lambda (node)
-         (when-let* ((title (org-roam-node-title node))
-                     (fz (autoslip-roam--extract-from-title title))
-                     (p  (autoslip-roam--parse-address fz)))
-           (string= p canonical)))
-       nodes))))
+         (equal canonical
+                (autoslip-roam--parse-address
+                 (autoslip-roam--node-address node))))
+       (org-roam-node-list)))))
 
 (defun autoslip-roam--address-depth (address)
   "Return the hierarchical depth of ADDRESS.
@@ -1605,59 +1472,42 @@ Examples:
   \"1.13\"      -> (1 13)
   \"1.13a\"     -> (1 13 \"a\")
   \"1.2a3b\"    -> (1 2 \"a\" 3 \"b\")"
-  (let ((tokens '())
-        (pos 0)
-        (len (length address)))
-    (while (< pos len)
-      (let ((c (aref address pos)))
-        (cond
-         ;; Skip dots
-         ((= c ?.) (setq pos (1+ pos)))
-         ;; Digits
-         ((and (>= c ?0) (<= c ?9))
-          (let ((start pos))
-            (while (and (< pos len)
-                        (let ((d (aref address pos)))
-                          (and (>= d ?0) (<= d ?9))))
-              (setq pos (1+ pos)))
-            (push (string-to-number (substring address start pos)) tokens)))
-         ;; Letters
-         ((and (>= c ?a) (<= c ?z))
-          (let ((start pos))
-            (while (and (< pos len)
-                        (let ((d (aref address pos)))
-                          (and (>= d ?a) (<= d ?z))))
-              (setq pos (1+ pos)))
-            (push (substring address start pos) tokens)))
-         (t (setq pos (1+ pos))))))
+  (let ((case-fold-search nil)
+        (tokens '())
+        (pos 0))
+    (while (and (< pos (length address))
+                (string-match "\\([0-9]+\\)\\|[a-z]+" address pos))
+      (push (if (match-beginning 1)
+                (string-to-number (match-string 0 address))
+              (match-string 0 address))
+            tokens)
+      (setq pos (match-end 0)))
     (nreverse tokens)))
 
 (defun autoslip-roam--compare-addresses (a b)
   "Return non-nil if address A sorts before address B in hierarchical order."
-  (let ((at (autoslip-roam--address-tokens a))
-        (bt (autoslip-roam--address-tokens b))
-        (result nil)
-        (decided nil))
-    (while (and (not decided) at bt)
-      (let ((ax (car at))
-            (bx (car bt)))
-        (cond
-         ;; Both numbers
-         ((and (numberp ax) (numberp bx))
-          (cond ((< ax bx) (setq decided t result t))
-                ((> ax bx) (setq decided t result nil))
-                (t (setq at (cdr at) bt (cdr bt)))))
-         ;; Both strings
-         ((and (stringp ax) (stringp bx))
-          (cond ((string< ax bx) (setq decided t result t))
-                ((string< bx ax) (setq decided t result nil))
-                (t (setq at (cdr at) bt (cdr bt)))))
-         ;; Mixed types: numbers come before strings at the same depth
-         ((numberp ax) (setq decided t result t))
-         (t (setq decided t result nil)))))
-    (if decided
-        result
-      (< (length at) (length bt)))))
+  (let ((a-rest (autoslip-roam--address-tokens a))
+        (b-rest (autoslip-roam--address-tokens b)))
+    ;; Drop the shared beginning.  The first difference decides.
+    (while (and a-rest b-rest (equal (car a-rest) (car b-rest)))
+      (pop a-rest)
+      (pop b-rest))
+    (let ((x (car a-rest))
+          (y (car b-rest)))
+      (cond
+       ;; One address is the start of the other: the ancestor comes first.
+       ((or (null x) (null y)) (and (null x) y t))
+       ((and (numberp x) (numberp y)) (< x y))
+       ((and (stringp x) (stringp y)) (string< x y))
+       ;; Numbers come before letters.
+       (t (numberp x))))))
+
+(defun autoslip-roam--sort-by-address (items address-fn)
+  "Sort ITEMS in hierarchical order of the address ADDRESS-FN returns."
+  (sort items
+        (lambda (a b)
+          (autoslip-roam--compare-addresses (funcall address-fn a)
+                                            (funcall address-fn b)))))
 
 (defun autoslip-roam-goto-parent ()
   "Jump to the parent note of the current folgezettel-indexed note."
