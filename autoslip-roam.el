@@ -215,10 +215,12 @@ Used to verify the correct note is being processed in the capture hook.")
   (when autoslip-roam-sync-db-before-queries
     (org-roam-db-sync)))
 
-
+;;; ============================================================================
+;;; Addresses
+;;; ============================================================================
 
 (defun autoslip-roam--root-address-p (address)
-  "Return non-nil if ADDRESS is a root, i.e. digits with an optional trailing period.
+  "Return non-nil if ADDRESS is a root: digits and an optional final period.
 Both the canonical form \"1.\" and the legacy bare form \"1\" are accepted."
   (and (stringp address)
        (string-match-p "\\`[0-9]+\\.?\\'" address)))
@@ -294,6 +296,10 @@ address returned carries the expected trailing period at root."
   (when (and title (string-match autoslip-roam-regex title))
     (autoslip-roam--canonicalize-root (match-string 1 title))))
 
+;;; ============================================================================
+;;; Finding notes by address
+;;; ============================================================================
+
 (defun autoslip-roam--node-address (node)
   "Return the folgezettel address in the title of NODE, or nil.
 NODE may be nil."
@@ -368,6 +374,10 @@ Shows a warning popup if the address is already in use."
         (message "Address '%s' is available." address))
       t)))
 
+;;; ============================================================================
+;;; Top-level property drawer
+;;; ============================================================================
+
 (defun autoslip-roam--get-top-property (key)
   "Return the value of top-level property KEY, or nil if not set."
   (save-excursion
@@ -431,6 +441,10 @@ Shows a warning popup if the address is already in use."
           (let ((lb (line-beginning-position))
                 (le (1+ (line-end-position))))
             (delete-region lb le)))))))
+
+;;; ============================================================================
+;;; Inserting links
+;;; ============================================================================
 
 (defun autoslip-roam--format-link (id description)
   "Return an org link to the node ID.
@@ -675,6 +689,10 @@ SOURCE-NODE is the node that initiated the link."
       (save-buffer)
       (org-roam-db-update-file target-file))))
 
+;;; ============================================================================
+;;; Linking a new note with its parent
+;;; ============================================================================
+
 (defun autoslip-roam--buffer-title ()
   "Return the value of the #+title keyword of the current buffer, or nil."
   (org-with-wide-buffer
@@ -767,8 +785,6 @@ Useful for existing notes or when automatic insertion fails."
       (autoslip-roam--link-child-and-parent node parent)
       (message "Inserted bidirectional links with parent note: %s"
                (org-roam-node-title parent))))))
-
-;;; Validation Functions
 
 ;;; ============================================================================
 ;;; Repairing missing links
@@ -1039,6 +1055,10 @@ Return the number of links added."
                    (org-roam-node-title index))
           0))))))
 
+;;; ============================================================================
+;;; Validating addresses
+;;; ============================================================================
+
 (defun autoslip-roam--validate-no-multiple-periods (address)
   "Check that ADDRESS contains at most one period (after the root number).
 Returns nil if valid, or an error message string if invalid."
@@ -1222,6 +1242,10 @@ Returns t if valid, nil if invalid."
       (message "Validation PASSED: '%s' is a valid folgezettel address." address)
       t)))
 
+;;; ============================================================================
+;;; Suggesting and creating child notes
+;;; ============================================================================
+
 (defun autoslip-roam--next-letter-sequence (current)
   "Return the next letter sequence after CURRENT.
 Examples: a -> b, z -> aa, az -> ba, zz -> aaa"
@@ -1269,7 +1293,6 @@ Returns nil with an error message if PARENT-ADDRESS is invalid."
           (list (concat parent
                         (autoslip-roam--next-letter-sequence
                          (or highest ""))))))))))
-
 
 (defun autoslip-roam--checked-child-address (parent-node address)
   "Return ADDRESS when a child of PARENT-NODE can take it.
@@ -1383,6 +1406,10 @@ Check if it's a valid address." address))
            node
            (read-string (format "Enter title for %s: " choice))
            choice))))))))
+
+;;; ============================================================================
+;;; Reciprocal links after `org-insert-link'
+;;; ============================================================================
 
 (defun autoslip-roam--handle-crosslink-insertion (link &optional _description)
   "Create the reciprocal link after LINK was inserted in the current note.
@@ -1981,8 +2008,8 @@ OLD-ADDR is present, or if the rename would not change the basename."
            (new-base
             (seq-some
              (lambda (separator)
-               (let ((old (string-replace "." separator old-addr))
-                     (new (string-replace "." separator new-addr)))
+               (let ((old (replace-regexp-in-string "\\." separator old-addr t t))
+                     (new (replace-regexp-in-string "\\." separator new-addr t t)))
                  (when (string-match (concat "\\(^\\|[^0-9a-z]\\)"
                                              (regexp-quote old)
                                              "\\([^0-9a-z]\\|$\\)")
@@ -2133,6 +2160,10 @@ change for the descendants."
          (autoslip-roam--rebase-address address old-address new-address)))
       (message "Reparented subtree %s -> %s (%d descendants)"
                old-address new-address (length descendants)))))
+
+;;; ============================================================================
+;;; Minor mode
+;;; ============================================================================
 
 ;;;###autoload
 (define-minor-mode autoslip-roam-mode
