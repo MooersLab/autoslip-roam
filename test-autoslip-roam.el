@@ -965,6 +965,29 @@ The root lookup uses the canonical form \"1.\" with trailing period."
                  (autoslip-roam--compute-renamed-file
                   "/tmp/1_2_topic.org" "1.2" "4."))))
 
+(ert-deftest test-compute-renamed-file-from-root ()
+  "The file of a root is renamed in every common style of file name."
+  (pcase-dolist (`(,old-name ,new ,new-name)
+                 '(("1_topic.org" "3.1" "3_1_topic.org")
+                   ("1-topic.org" "3.1" "3-1-topic.org")
+                   ("1_topic.org" "3." "3_topic.org")
+                   ("1 topic.org" "3.1" "3.1 topic.org")
+                   ("1. topic.org" "3.1" "3.1 topic.org")
+                   ("1. topic.org" "3." "3. topic.org")
+                   ("1.org" "3." "3.org")
+                   ("20260101120000-1_topic.org" "3.1a"
+                    "20260101120000-3_1a_topic.org")))
+    (should (equal (concat "/tmp/" new-name)
+                   (autoslip-roam--compute-renamed-file
+                    (concat "/tmp/" old-name) "1." new)))))
+
+(ert-deftest test-compute-renamed-file-from-root-other-number ()
+  "A number that is not the address of the root is left alone."
+  (dolist (name '("topic_1.org" "2026-1-5-topic.org" "11_topic.org"
+                  "1a_topic.org"))
+    (should-not (autoslip-roam--compute-renamed-file
+                 (concat "/tmp/" name) "1." "3.1"))))
+
 ;;; ============================================================================
 ;;; Unit Tests: New addresses of the descendants in a reparent
 ;;; ============================================================================

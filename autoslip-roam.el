@@ -2014,33 +2014,57 @@ Dispatches on `autoslip-roam-link-storage'."
       (remove child-id (autoslip-roam--children-property-ids))))
     (_ (autoslip-roam--remove-forward-link-line child-id))))
 
+(defun autoslip-roam--rename-root-slug (base old-addr new-addr)
+  "Return the file name BASE of a root with OLD-ADDR replaced by NEW-ADDR.
+A slug drops the period of a root, so \"1. Topic\" is in \"1_topic.org\".
+A lone number is common in file names.  It counts as the address only at
+the start of BASE or after a timestamp of eight or more digits.
+Return nil when the address is not there."
+  (when (and (autoslip-roam--root-address-p old-addr)
+             (string-match (concat "\\`\\(\\(?:[0-9]\\{8,\\}[-_]\\)?\\)"
+                                   (string-remove-suffix "." old-addr)
+                                   "\\([^0-9a-z]\\)")
+                           base))
+    (let* ((prefix (match-string 1 base))
+           (next (match-string 2 base))
+           (rest (substring base (match-beginning 2)))
+           ;; Write "3.1" in the style of the rest of the file name.
+           (separator (if (member next '("_" "-")) next ".")))
+      (concat prefix
+              (replace-regexp-in-string
+               "\\." separator (string-remove-suffix "." new-addr) t t)
+              rest))))
+
 (defun autoslip-roam--compute-renamed-file (file old-addr new-addr)
   "Return a renamed FILE with OLD-ADDR replaced by NEW-ADDR in its basename.
 Tries the literal form first, then the common org-roam slug variants
-where \".\" is rendered as \"_\" or \"-\".  Returns nil if no form of
+where \".\" is rendered as \"_\" or \"-\", and last the slug of a root,
+which has no period at all.  Returns nil if no form of
 OLD-ADDR is present, or if the rename would not change the basename."
   (when (and file (stringp file) old-addr new-addr
              (not (string-empty-p old-addr)))
     (let* ((base (file-name-nondirectory file))
            (new-base
-            (seq-some
-             (lambda (separator)
-               (let ((old (replace-regexp-in-string "\\." separator old-addr t t))
-                     ;; In a slug the final period of a root is dropped.
-                     (new (replace-regexp-in-string
-                           "\\." separator
-                           (if (string= separator ".")
-                               new-addr
-                             (string-remove-suffix "." new-addr))
-                           t t)))
-                 (when (string-match (concat "\\(^\\|[^0-9a-z]\\)"
-                                             (regexp-quote old)
-                                             "\\([^0-9a-z]\\|$\\)")
-                                     base)
-                   (replace-match
-                    (concat (match-string 1 base) new (match-string 2 base))
-                    t t base))))
-             '("." "_" "-"))))
+            (or
+             (seq-some
+              (lambda (separator)
+                (let ((old (replace-regexp-in-string "\\." separator old-addr t t))
+                      ;; In a slug the final period of a root is dropped.
+                      (new (replace-regexp-in-string
+                            "\\." separator
+                            (if (string= separator ".")
+                                new-addr
+                              (string-remove-suffix "." new-addr))
+                            t t)))
+                  (when (string-match (concat "\\(^\\|[^0-9a-z]\\)"
+                                              (regexp-quote old)
+                                              "\\([^0-9a-z]\\|$\\)")
+                                      base)
+                    (replace-match
+                     (concat (match-string 1 base) new (match-string 2 base))
+                     t t base))))
+              '("." "_" "-"))
+             (autoslip-roam--rename-root-slug base old-addr new-addr))))
       (when (and new-base (not (string= new-base base)))
         (expand-file-name new-base (file-name-directory file))))))
 
