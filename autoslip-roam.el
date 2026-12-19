@@ -894,6 +894,9 @@ Return the number of links added."
       (setq added (1+ added)))
     added))
 
+(defconst autoslip-roam--buffer-rule (concat (make-string 60 ?=) "\n")
+  "Line below the first line of the tree, chain, and repair buffers.")
+
 (defun autoslip-roam--repair-report (missing)
   "Show MISSING, a list of missing links, in a buffer and return the buffer."
   (let ((buffer (get-buffer-create "*Autoslip Repair*")))
@@ -902,7 +905,7 @@ Return the number of links added."
         (erase-buffer)
         (insert (format "Autoslip link repair: %d notes with a missing link\n"
                         (length missing))
-                (make-string 60 ?=) "\n"
+                autoslip-roam--buffer-rule
                 "B: the note lacks its link to the parent.\n"
                 "F: the parent lacks its link to the note.\n\n")
         (dolist (item missing)
@@ -1491,59 +1494,79 @@ Examples:
           (autoslip-roam--compare-addresses (funcall address-fn a)
                                             (funcall address-fn b)))))
 
+(defun autoslip-roam--addressed-node-at-point ()
+  "Return the org-roam node at point.
+Signal a `user-error' when there is none or when its title carries no
+folgezettel address."
+  (let ((node (or (org-roam-node-at-point)
+                  (user-error "No org-roam node at point"))))
+    (unless (autoslip-roam--node-address node)
+      (user-error "Current note has no folgezettel address in its title"))
+    node))
+
 (defun autoslip-roam-goto-parent ()
   "Jump to the parent note of the current folgezettel-indexed note."
   (interactive)
   (autoslip-roam--maybe-sync-db)
-  (let* ((node (org-roam-node-at-point))
-         (title (and node (org-roam-node-title node)))
-         (fz (and title (autoslip-roam--extract-from-title title)))
-         (parent-addr (and fz (autoslip-roam--parse-address fz))))
-    (cond
-     ((not node)
-      (user-error "No org-roam node at point"))
-     ((not fz)
-      (user-error "Current note has no folgezettel address in its title"))
-     ((not parent-addr)
-      (user-error "Note %s is a root note and has no parent" fz))
-     (t
-      (let ((parent (autoslip-roam--find-parent-node parent-addr)))
-        (if parent
-            (org-roam-node-visit parent)
-          (user-error "No note found for parent address %s" parent-addr)))))))
+  (let* ((address (autoslip-roam--node-address
+                   (autoslip-roam--addressed-node-at-point)))
+         (parent-address
+          (or (autoslip-roam--parse-address address)
+              (user-error "Note %s is a root note and has no parent"
+                          address))))
+    (org-roam-node-visit
+     (or (autoslip-roam--find-parent-node parent-address)
+         (user-error "No note found for parent address %s"
+                     parent-address)))))
 
 (defun autoslip-roam-list-children ()
   "Prompt for one of the current note's direct children and jump to it."
   (interactive)
   (autoslip-roam--maybe-sync-db)
-  (let* ((node (org-roam-node-at-point))
-         (title (and node (org-roam-node-title node)))
-         (fz (and title (autoslip-roam--extract-from-title title))))
-    (cond
-     ((not fz)
-      (user-error "Current note has no folgezettel address in its title"))
-     (t
-      (let* ((children (autoslip-roam--children-nodes-of fz))
-             (sorted (sort children
-                           (lambda (a b)
-                             (autoslip-roam--compare-addresses
-                              (autoslip-roam--extract-from-title
-                               (org-roam-node-title a))
-                              (autoslip-roam--extract-from-title
-                               (org-roam-node-title b)))))))
-        (if (null sorted)
-            (message "%s has no children" fz)
-          (let* ((alist (mapcar (lambda (c)
-                                  (cons (org-roam-node-title c) c))
-                                sorted))
-                 (choice (completing-read
-                          (format "Children of %s: " fz)
-                          (mapcar #'car alist) nil t)))
-            (org-roam-node-visit (cdr (assoc choice alist))))))))))
+  (let* ((address (or (autoslip-roam--node-address (org-roam-node-at-point))
+                      (user-error
+                       "Current note has no folgezettel address in its title")))
+         (children (autoslip-roam--sort-by-address
+                    (autoslip-roam--children-nodes-of address)
+                    #'autoslip-roam--node-address)))
+    (if (null children)
+        (message "%s has no children" address)
+      (let* ((titles (mapcar #'org-roam-node-title children))
+             (choice (completing-read (format "Children of %s: " address)
+                                      titles nil t)))
+        (org-roam-node-visit
+         (nth (seq-position titles choice) children))))))
 
 ;;; ============================================================================
 ;;; Tree visualization buffer
 ;;; ============================================================================
+
+(defun autoslip-roam--insert-node-button (label depth id)
+  "Insert a line with a button that visits the node ID.
+LABEL is the text of the button and DEPTH its level of indentation.  The
+line also carries ID as a text property, which the RET key reads."
+  (let ((line-start (point)))
+    (insert (make-string (* 2 depth) ?\s))
+    (insert-text-button
+     label
+     'follow-link t
+     'action (lambda (_)
+               (when-let* ((node (org-roam-node-from-id id)))
+                 (org-roam-node-visit node))))
+    (insert "\n")
+    (put-text-property line-start (point) 'folgezettel-node-id id)))
+
+(defun autoslip-roam--visit-node-on-line (no-node-text gone-text)
+  "Visit the node whose ID is stored on the current line.
+Show NO-NODE-TEXT when the line has no ID.  GONE-TEXT is a format string
+that is shown with the ID when the node no longer exists."
+  (let* ((id (get-text-property (line-beginning-position)
+                                'folgezettel-node-id))
+         (node (and id (org-roam-node-from-id id))))
+    (cond
+     (node (org-roam-node-visit node))
+     (id (message gone-text id))
+     (t (message "%s" no-node-text)))))
 
 (defvar autoslip-roam-tree-buffer-name "*Autoslip Tree*"
   "Buffer name used by `autoslip-roam-show-tree'.")
@@ -1566,22 +1589,16 @@ Examples:
 (defun autoslip-roam-tree-visit ()
   "Visit the org-roam node whose tree line is at point."
   (interactive)
-  (let ((id (get-text-property (line-beginning-position)
-                               'folgezettel-node-id)))
-    (if (not id)
-        (message "No node on this line")
-      (let ((node (org-roam-node-from-id id)))
-        (if node
-            (org-roam-node-visit node)
-          (message "Node %s no longer exists; press g to refresh" id))))))
+  (autoslip-roam--visit-node-on-line
+   "No node on this line"
+   "Node %s no longer exists; press g to refresh"))
 
 (defun autoslip-roam--tree-collect ()
   "Collect (ADDRESS . NODE) pairs for every node carrying a folgezettel."
   (let (pairs)
     (dolist (node (org-roam-node-list))
-      (when-let* ((title (org-roam-node-title node))
-                  (fz (autoslip-roam--extract-from-title title)))
-        (push (cons fz node) pairs)))
+      (when-let* ((address (autoslip-roam--node-address node)))
+        (push (cons address node) pairs)))
     pairs))
 
 ;;;###autoload
@@ -1591,39 +1608,23 @@ Each line is a button; press RET (or click) to visit the note.
 Press g to refresh, q to close."
   (interactive)
   (autoslip-roam--maybe-sync-db)
-  (let* ((pairs (autoslip-roam--tree-collect))
-         (sorted (sort pairs
-                       (lambda (a b)
-                         (autoslip-roam--compare-addresses
-                          (car a) (car b)))))
-         (buffer (get-buffer-create autoslip-roam-tree-buffer-name)))
+  (let ((pairs (autoslip-roam--sort-by-address
+                (autoslip-roam--tree-collect) #'car))
+        (buffer (get-buffer-create autoslip-roam-tree-buffer-name)))
     (with-current-buffer buffer
       (let ((inhibit-read-only t))
         (erase-buffer)
         (autoslip-roam-tree-mode)
-        (insert "Autoslip Tree\n")
-        (insert (make-string 60 ?=) "\n")
-        (insert "RET: visit node   g: refresh   q: quit   n/p: move\n\n")
-        (if (null sorted)
+        (insert "Autoslip Tree\n"
+                autoslip-roam--buffer-rule
+                "RET: visit node   g: refresh   q: quit   n/p: move\n\n")
+        (if (null pairs)
             (insert "No folgezettel-indexed notes found.\n")
-          (dolist (pair sorted)
-            (let* ((addr (car pair))
-                   (node (cdr pair))
-                   (title (org-roam-node-title node))
-                   (depth (autoslip-roam--address-depth addr))
-                   (line-start (point)))
-              (insert (make-string (* 2 depth) ?\s))
-              (insert-text-button
-               title
-               'follow-link t
-               'action (lambda (_)
-                         (let ((n (org-roam-node-from-id
-                                   (org-roam-node-id node))))
-                           (when n (org-roam-node-visit n)))))
-              (insert "\n")
-              (put-text-property line-start (point)
-                                 'folgezettel-node-id
-                                 (org-roam-node-id node))))))
+          (pcase-dolist (`(,address . ,node) pairs)
+            (autoslip-roam--insert-node-button
+             (org-roam-node-title node)
+             (autoslip-roam--address-depth address)
+             (org-roam-node-id node)))))
       (goto-char (point-min)))
     (switch-to-buffer-other-window buffer)))
 
@@ -1671,29 +1672,30 @@ Each entry in the returned list corresponds to one step of the chain.
 TITLE and ID are taken from the org-roam node for that address if a
 note exists; otherwise TITLE is the address itself and ID is nil."
   (mapcar (lambda (addr)
-            (let ((node (autoslip-roam--find-parent-node addr)))
-              (if node
-                  (list addr
-                        (or (org-roam-node-title node) addr)
-                        (org-roam-node-id node))
-                (list addr addr nil))))
+            (if-let* ((node (autoslip-roam--find-node addr)))
+                (list addr (org-roam-node-title node) (org-roam-node-id node))
+              (list addr addr nil)))
           (autoslip-roam--ancestor-addresses address)))
 
+(defun autoslip-roam--insert-chain-as-org-list (chain)
+  "Insert CHAIN, a list of (ADDR TITLE ID), as an indented org list."
+  (let ((depth 0))
+    (pcase-dolist (`(,_address ,title ,id) chain)
+      (insert (make-string (* 2 depth) ?\s)
+              "- "
+              (if id
+                  (autoslip-roam--format-link id title)
+                (format "%s (no note)" title))
+              "\n")
+      (setq depth (1+ depth)))))
+
 (defun autoslip-roam--chain-as-org-list (chain &optional heading)
-  "Render CHAIN (root-to-leaf list of (ADDR TITLE ID)) as 'org-mode' text.
+  "Render CHAIN (root-to-leaf list of (ADDR TITLE ID)) as `org-mode' text.
 When HEADING is non-nil, prepend a second-level org heading line."
   (with-temp-buffer
     (when (and heading (not (string-empty-p heading)))
       (insert "** " heading "\n"))
-    (let ((depth 0))
-      (dolist (entry chain)
-        (let ((title (nth 1 entry))
-              (id    (nth 2 entry)))
-          (insert (make-string (* 2 depth) ?\s) "- ")
-          (if id
-              (insert (format "[[id:%s][%s]]\n" id title))
-            (insert (format "%s (no note)\n" title)))
-          (setq depth (1+ depth)))))
+    (autoslip-roam--insert-chain-as-org-list chain)
     (buffer-string)))
 
 (defvar autoslip-roam-chain-mode-map
@@ -1715,14 +1717,9 @@ When HEADING is non-nil, prepend a second-level org heading line."
 (defun autoslip-roam-chain-visit ()
   "Visit the org-roam node whose chain line is at point."
   (interactive)
-  (let ((id (get-text-property (line-beginning-position)
-                               'folgezettel-node-id)))
-    (if (not id)
-        (message "No note on this line")
-      (let ((node (org-roam-node-from-id id)))
-        (if node
-            (org-roam-node-visit node)
-          (message "Node %s no longer exists" id))))))
+  (autoslip-roam--visit-node-on-line
+   "No note on this line"
+   "Node %s no longer exists"))
 
 (defun autoslip-roam-chain-refresh ()
   "Refresh the current chain-of-thought buffer from its source note."
@@ -1761,10 +1758,9 @@ When HEADING is non-nil, prepend a second-level org heading line."
 (defun autoslip-roam--insert-chain-at-point (chain)
   "Insert CHAIN (list of (ADDR TITLE ID)) as an org outline at point.
 Uses `autoslip-roam-chain-heading' when non-nil."
-  (let ((text (autoslip-roam--chain-as-org-list
-               chain autoslip-roam-chain-heading)))
-    (unless (bolp) (insert "\n"))
-    (insert text)))
+  (unless (bolp) (insert "\n"))
+  (insert (autoslip-roam--chain-as-org-list
+           chain autoslip-roam-chain-heading)))
 
 (defun autoslip-roam--insert-crosslinked-chains-at-point (chains)
   "Insert each chain in CHAINS as a successive org outline at point."
@@ -1772,53 +1768,46 @@ Uses `autoslip-roam-chain-heading' when non-nil."
   (when autoslip-roam-chain-crosslink-heading
     (insert "** " autoslip-roam-chain-crosslink-heading "\n"))
   (dolist (chain chains)
-    (let ((depth 0))
-      (dolist (entry chain)
-        (let ((title (nth 1 entry))
-              (id    (nth 2 entry)))
-          (insert (make-string (* 2 depth) ?\s) "- ")
-          (if id
-              (insert (format "[[id:%s][%s]]\n" id title))
-            (insert (format "%s (no note)\n" title)))
-          (setq depth (1+ depth)))))
+    (autoslip-roam--insert-chain-as-org-list chain)
     (insert "\n")))
 
-(defun autoslip-roam--render-chain-buffer (buffer header chain source-buffer)
-  "Fill BUFFER with HEADER and the CHAIN.
-Remember SOURCE-BUFFER so the \"i\" key can insert back into it."
+(defun autoslip-roam--insert-chain-buttons (chain)
+  "Insert one indented line for each (ADDR TITLE ID) in CHAIN.
+The lines of existing notes are buttons that visit the note."
+  (let ((depth 0))
+    (pcase-dolist (`(,address ,title ,id) chain)
+      (if id
+          (autoslip-roam--insert-node-button
+           (format "%s %s" address title) depth id)
+        (insert (make-string (* 2 depth) ?\s)
+                (format "%s  (no note in vault)\n" address)))
+      (setq depth (1+ depth)))))
+
+(defun autoslip-roam--render-chain-view (buffer source header insert-body)
+  "Fill BUFFER, a view on the chains of the note in the buffer SOURCE.
+HEADER is the text above the chains.  INSERT-BODY is a function without
+arguments that stores the chain data in BUFFER and inserts the chains.
+SOURCE is remembered so that the \"i\" key can insert back into it."
   (with-current-buffer buffer
     (let ((inhibit-read-only t))
       (erase-buffer)
+      ;; The mode also clears the buffer-local chain data of the last view.
       (autoslip-roam-chain-mode)
-      (setq autoslip-roam--chain-source-buffer source-buffer)
-      (setq autoslip-roam--chain-data chain)
-      (setq autoslip-roam--chain-crosslinks nil)
+      (setq autoslip-roam--chain-source-buffer source)
       (insert header)
-      (insert (make-string 60 ?=) "\n")
-      (insert "RET: visit   i: insert into source   g: refresh   q: quit\n\n")
-      (if (null chain)
-          (insert "No ancestors.\n")
-        (let ((depth 0))
-          (dolist (entry chain)
-            (let* ((addr  (nth 0 entry))
-                   (title (nth 1 entry))
-                   (id    (nth 2 entry))
-                   (line-start (point)))
-              (insert (make-string (* 2 depth) ?\s))
-              (if id
-                  (insert-text-button
-                   (format "%s %s" addr title)
-                   'follow-link t
-                   'action (lambda (_)
-                             (let ((n (org-roam-node-from-id id)))
-                               (when n (org-roam-node-visit n)))))
-                (insert (format "%s  (no note in vault)" addr)))
-              (insert "\n")
-              (when id
-                (put-text-property line-start (point)
-                                   'folgezettel-node-id id))
-              (setq depth (1+ depth))))))
+      (funcall insert-body)
       (goto-char (point-min)))))
+
+(defun autoslip-roam--render-chain-buffer (buffer header chain source-buffer)
+  "Fill BUFFER with HEADER and the CHAIN of the note in SOURCE-BUFFER."
+  (autoslip-roam--render-chain-view
+   buffer source-buffer
+   (concat header
+           autoslip-roam--buffer-rule
+           "RET: visit   i: insert into source   g: refresh   q: quit\n\n")
+   (lambda ()
+     (setq autoslip-roam--chain-data chain)
+     (autoslip-roam--insert-chain-buttons chain))))
 
 ;;;###autoload
 (defun autoslip-roam-show-chain-of-thought ()
@@ -1829,22 +1818,16 @@ the whole subtree).  Press \"i\" in the resulting buffer to insert the
 chain into the current note."
   (interactive)
   (autoslip-roam--maybe-sync-db)
-  (let* ((source (current-buffer))
-         (node   (org-roam-node-at-point))
-         (title  (and node (org-roam-node-title node)))
-         (fz     (and title (autoslip-roam--extract-from-title title))))
-    (cond
-     ((not node) (user-error "No org-roam node at point"))
-     ((not fz)
-      (user-error "Current note has no folgezettel address in its title"))
-     (t
-      (let* ((chain (autoslip-roam--chain-triples fz))
-             (buffer (get-buffer-create autoslip-roam-chain-buffer-name))
-             (header (format "Chain of Thought: %s %s\n"
-                             fz (or title ""))))
-        (autoslip-roam--render-chain-buffer
-         buffer header chain source)
-        (switch-to-buffer-other-window buffer))))))
+  (let* ((node (autoslip-roam--addressed-node-at-point))
+         (address (autoslip-roam--node-address node))
+         (source (current-buffer))
+         (buffer (get-buffer-create autoslip-roam-chain-buffer-name)))
+    (autoslip-roam--render-chain-buffer
+     buffer
+     (format "Chain of Thought: %s %s\n" address (org-roam-node-title node))
+     (autoslip-roam--chain-triples address)
+     source)
+    (switch-to-buffer-other-window buffer)))
 
 ;;;###autoload
 (defun autoslip-roam-insert-chain-of-thought ()
@@ -1854,18 +1837,12 @@ inserts one bullet per ancestor, each linking to the corresponding
 org-roam node.  Honors `autoslip-roam-chain-heading'."
   (interactive)
   (autoslip-roam--maybe-sync-db)
-  (let* ((node  (org-roam-node-at-point))
-         (title (and node (org-roam-node-title node)))
-         (fz    (and title (autoslip-roam--extract-from-title title))))
-    (cond
-     ((not node) (user-error "No org-roam node at point"))
-     ((not fz)
-      (user-error "Current note has no folgezettel address in its title"))
-     (t
-      (let ((chain (autoslip-roam--chain-triples fz)))
-        (autoslip-roam--insert-chain-at-point chain)
-        (message "Inserted chain of thought (%d note%s)"
-                 (length chain) (if (= 1 (length chain)) "" "s")))))))
+  (let ((chain (autoslip-roam--chain-triples
+                (autoslip-roam--node-address
+                 (autoslip-roam--addressed-node-at-point)))))
+    (autoslip-roam--insert-chain-at-point chain)
+    (message "Inserted chain of thought (%d note%s)"
+             (length chain) (if (= 1 (length chain)) "" "s"))))
 
 (defun autoslip-roam--crosslink-ids-in-buffer ()
   "Return a list of org-roam node IDs linked under the Cross References heading.
@@ -1881,77 +1858,36 @@ heading at the same or shallower level.  Returns them in document order."
                        (regexp-quote autoslip-roam-crosslink-heading)
                        "[ \t]*$")
                nil t)
-          (let* ((heading-level (length (match-string 1)))
-                 (section-start (line-end-position))
-                 (section-end
-                  (save-excursion
-                    (forward-line 1)
-                    (if (re-search-forward
-                         (format "^\\*\\{1,%d\\} " heading-level)
-                         nil t)
-                        (match-beginning 0)
-                      (point-max)))))
-            (save-restriction
-              (narrow-to-region section-start section-end)
-              (goto-char (point-min))
-              (while (re-search-forward
-                      "\\[\\[id:\\([^]]+\\)\\]" nil t)
-                (push (match-string-no-properties 1) ids)))))))
+          (let ((section-end (autoslip-roam--section-end
+                              (length (match-string 1)))))
+            (while (re-search-forward "\\[\\[id:\\([^]]+\\)\\]" section-end t)
+              (push (match-string-no-properties 1) ids))))))
     ;; IDS is in reverse document order; reverse once to restore order,
     ;; then drop duplicates keeping the first occurrence.
     (delete-dups (nreverse ids))))
 
 (defun autoslip-roam--node-chain-triples (node)
   "Return the chain triples for NODE, or nil if NODE has no folgezettel."
-  (when node
-    (let* ((title (org-roam-node-title node))
-           (fz    (and title (autoslip-roam--extract-from-title title))))
-      (when fz
-        (autoslip-roam--chain-triples fz)))))
+  (when-let* ((address (autoslip-roam--node-address node)))
+    (autoslip-roam--chain-triples address)))
 
 (defun autoslip-roam--render-crosslinked-chains-buffer
     (buffer header chains source-buffer)
-  "Fill BUFFER with HEADER and each chain in CHAINS.
-Remember SOURCE-BUFFER so the \"i\" key can insert back into it."
-  (with-current-buffer buffer
-    (let ((inhibit-read-only t))
-      (erase-buffer)
-      (autoslip-roam-chain-mode)
-      (setq autoslip-roam--chain-source-buffer source-buffer)
-      (setq autoslip-roam--chain-crosslinks chains)
-      (setq autoslip-roam--chain-data nil)
-      (insert header)
-      (insert (make-string 60 ?=) "\n")
-      (insert "RET: visit   i: insert all into source   g: refresh   q: quit\n\n")
-      (if (null chains)
-          (insert "No cross-linked notes with folgezettel addresses found.\n")
-        (dolist (chain chains)
-          (let* ((last  (car (last chain)))
-                 (addr  (nth 0 last))
-                 (title (nth 1 last)))
-            (insert (format "-- %s %s --\n" addr (or title ""))))
-          (let ((depth 0))
-            (dolist (entry chain)
-              (let* ((addr  (nth 0 entry))
-                     (title (nth 1 entry))
-                     (id    (nth 2 entry))
-                     (line-start (point)))
-                (insert (make-string (* 2 depth) ?\s))
-                (if id
-                    (insert-text-button
-                     (format "%s %s" addr title)
-                     'follow-link t
-                     'action (lambda (_)
-                               (let ((n (org-roam-node-from-id id)))
-                                 (when n (org-roam-node-visit n)))))
-                  (insert (format "%s  (no note in vault)" addr)))
-                (insert "\n")
-                (when id
-                  (put-text-property line-start (point)
-                                     'folgezettel-node-id id))
-                (setq depth (1+ depth)))))
-          (insert "\n")))
-      (goto-char (point-min)))))
+  "Fill BUFFER with HEADER and the CHAINS of the note in SOURCE-BUFFER."
+  (autoslip-roam--render-chain-view
+   buffer source-buffer
+   (concat header
+           autoslip-roam--buffer-rule
+           "RET: visit   i: insert all into source   g: refresh   q: quit\n\n")
+   (lambda ()
+     (setq autoslip-roam--chain-crosslinks chains)
+     (if (null chains)
+         (insert "No cross-linked notes with folgezettel addresses found.\n")
+       (dolist (chain chains)
+         (pcase-let ((`(,address ,title ,_id) (car (last chain))))
+           (insert (format "-- %s %s --\n" address title)))
+         (autoslip-roam--insert-chain-buttons chain)
+         (insert "\n"))))))
 
 ;;;###autoload
 (defun autoslip-roam-show-crosslinked-chains ()
