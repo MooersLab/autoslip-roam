@@ -1940,17 +1940,17 @@ Returns non-nil if a title was found and replaced."
                      (regexp-quote autoslip-roam-backlink-heading)
                      "[ \t]*$")
              nil t)
-        (let* ((heading-start (match-beginning 0))
-               (heading-level (length (match-string 1)))
-               (section-end
-                (save-excursion
-                  (forward-line 1)
-                  (if (re-search-forward
-                       (format "^\\*\\{1,%d\\} " heading-level)
-                       nil t)
-                      (match-beginning 0)
-                    (point-max)))))
-          (delete-region heading-start section-end))))))
+        (delete-region (match-beginning 0)
+                       (autoslip-roam--section-end
+                        (length (match-string 1))))))))
+
+(defun autoslip-roam--remove-backlink ()
+  "Remove the link to the parent from the current buffer.
+Dispatches on `autoslip-roam-link-storage'."
+  (pcase autoslip-roam-link-storage
+    ('properties
+     (autoslip-roam--delete-top-property autoslip-roam-parent-property))
+    (_ (autoslip-roam--remove-backlink-heading))))
 
 (defun autoslip-roam--remove-forward-link-line (child-id)
   "In the current buffer, remove any Child Notes line linking to CHILD-ID."
@@ -1961,6 +1961,15 @@ Returns non-nil if a title was found and replaced."
       (while (re-search-forward pattern nil t)
         (replace-match "")))))
 
+(defun autoslip-roam--remove-forward-link (child-id)
+  "Remove the link to the child CHILD-ID from the current buffer.
+Dispatches on `autoslip-roam-link-storage'."
+  (pcase autoslip-roam-link-storage
+    ('properties
+     (autoslip-roam--set-children-property-ids
+      (remove child-id (autoslip-roam--children-property-ids))))
+    (_ (autoslip-roam--remove-forward-link-line child-id))))
+
 (defun autoslip-roam--compute-renamed-file (file old-addr new-addr)
   "Return a renamed FILE with OLD-ADDR replaced by NEW-ADDR in its basename.
 Tries the literal form first, then the common org-roam slug variants
@@ -1968,26 +1977,22 @@ where \".\" is rendered as \"_\" or \"-\".  Returns nil if no form of
 OLD-ADDR is present, or if the rename would not change the basename."
   (when (and file (stringp file) old-addr new-addr
              (not (string-empty-p old-addr)))
-    (let* ((dir (file-name-directory file))
-           (base (file-name-nondirectory file))
-           (result nil))
-      (catch 'done
-        (dolist (sep '("." "_" "-"))
-          (let* ((cand-old (replace-regexp-in-string "\\." sep old-addr t t))
-                 (cand-new (replace-regexp-in-string "\\." sep new-addr t t))
-                 (pattern (concat "\\(^\\|[^0-9a-z]\\)"
-                                  (regexp-quote cand-old)
-                                  "\\([^0-9a-z]\\|$\\)")))
-            (when (string-match pattern base)
-              (setq result
-                    (expand-file-name
-                     (replace-match
-                      (concat (match-string 1 base) cand-new (match-string 2 base))
-                      t t base)
-                     dir))
-              (throw 'done nil)))))
-      (when (and result (not (string= result (expand-file-name base dir))))
-        result))))
+    (let* ((base (file-name-nondirectory file))
+           (new-base
+            (seq-some
+             (lambda (separator)
+               (let ((old (string-replace "." separator old-addr))
+                     (new (string-replace "." separator new-addr)))
+                 (when (string-match (concat "\\(^\\|[^0-9a-z]\\)"
+                                             (regexp-quote old)
+                                             "\\([^0-9a-z]\\|$\\)")
+                                     base)
+                   (replace-match
+                    (concat (match-string 1 base) new (match-string 2 base))
+                    t t base))))
+             '("." "_" "-"))))
+      (when (and new-base (not (string= new-base base)))
+        (expand-file-name new-base (file-name-directory file))))))
 
 (defun autoslip-roam--rename-visited-file-to (new-file)
   "Rename the current visited file on disk to NEW-FILE and update the buffer."
@@ -2001,8 +2006,17 @@ OLD-ADDR is present, or if the rename would not change the basename."
       (set-visited-file-name new-file nil t)
       (set-buffer-modified-p nil))))
 
+(defun autoslip-roam--rebase-address (string old-addr new-addr)
+  "Return STRING with its beginning OLD-ADDR replaced by NEW-ADDR.
+STRING is a title or an address that begins with OLD-ADDR."
+  (concat new-addr (substring string (length old-addr))))
+
+(defun autoslip-roam--parent-of-address (address)
+  "Return the node of the parent of ADDRESS, or nil when there is none."
+  (autoslip-roam--find-parent-node (autoslip-roam--parse-address address)))
+
 (defun autoslip-roam--apply-reparent-to-node (node old-addr new-addr
-                                                          &optional update-parent-links)
+                                                   &optional update-parent-links)
   "Rewrite NODE from OLD-ADDR to NEW-ADDR.
 When UPDATE-PARENT-LINKS is non-nil, also refresh the Parent Note entry
 so it points at the new parent node (if any).  Returns the new file path."
@@ -2010,7 +2024,8 @@ so it points at the new parent node (if any).  Returns the new file path."
          (old-title (org-roam-node-title node))
          (new-title (if (and old-title
                              (string-prefix-p old-addr old-title))
-                        (concat new-addr (substring old-title (length old-addr)))
+                        (autoslip-roam--rebase-address
+                         old-title old-addr new-addr)
                       old-title))
          (new-file (and autoslip-roam-rename-files-on-reparent
                         (autoslip-roam--compute-renamed-file
@@ -2018,18 +2033,9 @@ so it points at the new parent node (if any).  Returns the new file path."
     (with-current-buffer (find-file-noselect file)
       (autoslip-roam--replace-title-keyword new-title)
       (when update-parent-links
-        (pcase autoslip-roam-link-storage
-          ('properties
-           (autoslip-roam--delete-top-property
-            autoslip-roam-parent-property))
-          (_ (autoslip-roam--remove-backlink-heading)))
-        (let* ((new-parent-addr
-                (autoslip-roam--parse-address new-addr))
-               (new-parent (and new-parent-addr
-                                (autoslip-roam--find-parent-node
-                                 new-parent-addr))))
-          (when new-parent
-            (autoslip-roam--insert-backlink new-parent))))
+        (autoslip-roam--remove-backlink)
+        (when-let* ((new-parent (autoslip-roam--parent-of-address new-addr)))
+          (autoslip-roam--insert-backlink new-parent)))
       ;; Persist the title/backlink edits BEFORE renaming: the rename helper
       ;; clears the buffer-modified flag (via set-visited-file-name +
       ;; set-buffer-modified-p nil), so a save-buffer placed after it is a
@@ -2044,15 +2050,35 @@ so it points at the new parent node (if any).  Returns the new file path."
   "Return the list of (FZ . NODE) pairs that are descendants of ADDR.
 The head note itself is not included.  Results are sorted so that
 shallower nodes come before their own descendants."
-  (let ((pairs '()))
-    (dolist (node (org-roam-node-list))
-      (when-let* ((title (org-roam-node-title node))
-                  (fz (autoslip-roam--extract-from-title title)))
-        (when (autoslip-roam--ancestor-p addr fz)
-          (push (cons fz node) pairs))))
-    (sort pairs
-          (lambda (a b)
-            (autoslip-roam--compare-addresses (car a) (car b))))))
+  (autoslip-roam--sort-by-address
+   (seq-filter (lambda (pair)
+                 (autoslip-roam--ancestor-p addr (car pair)))
+               (autoslip-roam--tree-collect))
+   #'car))
+
+(defun autoslip-roam--check-new-address (old-addr new-addr)
+  "Signal a `user-error' unless a note can move from OLD-ADDR to NEW-ADDR.
+Whether NEW-ADDR is already in use is not checked here."
+  (when-let* ((errors (autoslip-roam-validate-address-full new-addr)))
+    (user-error "Invalid new address: %s" (string-join errors "; ")))
+  (when (string= old-addr new-addr)
+    (user-error "New address is identical to the current one")))
+
+(defun autoslip-roam--check-subtree-collisions (node descendants old-addr new-addr)
+  "Signal a `user-error' when moving DESCENDANTS of NODE hits another note.
+DESCENDANTS is a list of (ADDRESS . NODE) pairs.  OLD-ADDR and NEW-ADDR
+are the addresses of NODE before and after the move.  The moved notes
+may take each other's addresses."
+  (let ((moving-ids (mapcar #'org-roam-node-id
+                            (cons node (mapcar #'cdr descendants)))))
+    (dolist (pair descendants)
+      (let* ((address (autoslip-roam--rebase-address
+                       (car pair) old-addr new-addr))
+             (occupant (autoslip-roam--index-exists-p address)))
+        (when (and occupant
+                   (not (member (org-roam-node-id occupant) moving-ids)))
+          (user-error "Cannot reparent subtree: %s would collide with an existing note"
+                      address))))))
 
 (defun autoslip-roam-reparent (new-address)
   "Renumber the current note's folgezettel to NEW-ADDRESS.
@@ -2063,51 +2089,25 @@ Does not touch descendants; use `autoslip-roam-reparent-subtree'
 for that."
   (interactive (list (read-string "New folgezettel address: ")))
   (autoslip-roam--maybe-sync-db)
-  (let* ((node (org-roam-node-at-point))
-         (title (and node (org-roam-node-title node)))
-         (old-addr (and title (autoslip-roam--extract-from-title title))))
-    (cond
-     ((not node) (user-error "No org-roam node at point"))
-     ((not old-addr)
-      (user-error "Current note has no folgezettel address in its title"))
-     (t
-      (let ((errors (autoslip-roam-validate-address-full new-address)))
-        (when errors
-          (user-error "Invalid new address: %s" (string-join errors "; "))))
-      (when (string= old-addr new-address)
-        (user-error "New address is identical to the current one"))
-      (unless (autoslip-roam-check-duplicate-index new-address)
-        (user-error "Address %s is already in use" new-address))
-      ;; Remove our forward link from the OLD parent (if any)
-      (let* ((old-parent-addr (autoslip-roam--parse-address old-addr))
-             (old-parent (and old-parent-addr
-                              (autoslip-roam--find-parent-node
-                               old-parent-addr)))
-             (child-id (org-roam-node-id node)))
-        (when old-parent
-          (let ((old-parent-file (org-roam-node-file old-parent)))
-            (when old-parent-file
-              (with-current-buffer (find-file-noselect old-parent-file)
-                (pcase autoslip-roam-link-storage
-                  ('properties
-                   (autoslip-roam--set-children-property-ids
-                    (remove child-id
-                            (autoslip-roam--children-property-ids))))
-                  (_ (autoslip-roam--remove-forward-link-line child-id)))
-                (save-buffer)
-                (org-roam-db-update-file old-parent-file))))))
-      ;; Rewrite THIS note
-      (autoslip-roam--apply-reparent-to-node
-       node old-addr new-address t)
-      ;; Add forward link in NEW parent (if any)
-      (let* ((new-parent-addr (autoslip-roam--parse-address new-address))
-             (new-parent (and new-parent-addr
-                              (autoslip-roam--find-parent-node
-                               new-parent-addr))))
-        (when new-parent
-          (autoslip-roam--insert-forward-link
-           node (org-roam-node-file new-parent))))
-      (message "Reparented %s -> %s" old-addr new-address)))))
+  (let* ((node (autoslip-roam--addressed-node-at-point))
+         (old-address (autoslip-roam--node-address node)))
+    (autoslip-roam--check-new-address old-address new-address)
+    (unless (autoslip-roam-check-duplicate-index new-address)
+      (user-error "Address %s is already in use" new-address))
+    ;; Remove the forward link from the old parent
+    (when-let* ((old-parent (autoslip-roam--parent-of-address old-address))
+                (old-parent-file (org-roam-node-file old-parent)))
+      (with-current-buffer (find-file-noselect old-parent-file)
+        (autoslip-roam--remove-forward-link (org-roam-node-id node))
+        (save-buffer)
+        (org-roam-db-update-file old-parent-file)))
+    ;; Rewrite this note
+    (autoslip-roam--apply-reparent-to-node node old-address new-address t)
+    ;; Add the forward link to the new parent
+    (when-let* ((new-parent (autoslip-roam--parent-of-address new-address)))
+      (autoslip-roam--insert-forward-link
+       node (org-roam-node-file new-parent)))
+    (message "Reparented %s -> %s" old-address new-address)))
 
 (defun autoslip-roam-reparent-subtree (new-address)
   "Renumber the current note AND all its descendants.
@@ -2117,46 +2117,22 @@ links remain pointing at the same node IDs; only titles and filenames
 change for the descendants."
   (interactive (list (read-string "New folgezettel address for subtree root: ")))
   (autoslip-roam--maybe-sync-db)
-  (let* ((node (org-roam-node-at-point))
-         (title (and node (org-roam-node-title node)))
-         (old-addr (and title (autoslip-roam--extract-from-title title))))
-    (unless node (user-error "No org-roam node at point"))
-    (unless old-addr
-      (user-error "Current note has no folgezettel address in its title"))
-    (let ((errors (autoslip-roam-validate-address-full new-address)))
-      (when errors
-        (user-error "Invalid new address: %s" (string-join errors "; "))))
-    (when (string= old-addr new-address)
-      (user-error "New address is identical to the current one"))
-    (let ((descendants (autoslip-roam--descendants-of old-addr)))
-      ;; Check for collisions: any descendant's renamed address must not
-      ;; clash with an existing non-descendant node's address.
-      (dolist (pair descendants)
-        (let* ((old-fz (car pair))
-               (suffix (substring old-fz (length old-addr)))
-               (new-fz (concat new-address suffix))
-               (clash (autoslip-roam--index-exists-p new-fz)))
-          (when (and clash
-                     (not (member (org-roam-node-id clash)
-                                  (mapcar (lambda (p)
-                                            (org-roam-node-id (cdr p)))
-                                          descendants)))
-                     (not (string= (org-roam-node-id clash)
-                                   (org-roam-node-id node))))
-            (user-error "Cannot reparent subtree: %s would collide with an existing note"
-                        new-fz))))
+  (let* ((node (autoslip-roam--addressed-node-at-point))
+         (old-address (autoslip-roam--node-address node)))
+    (autoslip-roam--check-new-address old-address new-address)
+    (let ((descendants (autoslip-roam--descendants-of old-address)))
+      (autoslip-roam--check-subtree-collisions
+       node descendants old-address new-address)
       ;; Reparent the head first (this also swaps its parent pointer)
       (autoslip-roam-reparent new-address)
       ;; Then each descendant (top-down order is already the sort order)
-      (dolist (pair descendants)
-        (let* ((d-old (car pair))
-               (d-node (cdr pair))
-               (suffix (substring d-old (length old-addr)))
-               (d-new (concat new-address suffix)))
-          (autoslip-roam--apply-reparent-to-node
-           d-node d-old d-new nil)))
+      (pcase-dolist (`(,address . ,descendant) descendants)
+        (autoslip-roam--apply-reparent-to-node
+         descendant
+         address
+         (autoslip-roam--rebase-address address old-address new-address)))
       (message "Reparented subtree %s -> %s (%d descendants)"
-               old-addr new-address (length descendants)))))
+               old-address new-address (length descendants)))))
 
 ;;;###autoload
 (define-minor-mode autoslip-roam-mode
