@@ -1688,6 +1688,9 @@ ID may be nil for ancestors that have no note in the vault.")
 Value is a list of chains, each a list of (ADDRESS TITLE ID) triples
 in root-to-leaf order.  Used by the cross-linked chains buffer.")
 
+(defvar-local autoslip-roam--chain-show-function nil
+  "The command that renders this view when called in the source note.")
+
 (defun autoslip-roam--ancestor-addresses (address)
   "Return the chain of folgezettel addresses from root to ADDRESS (inclusive).
 For example, (\"1.2a3\") expands to (\"1.\" \"1.2\" \"1.2a\" \"1.2a3\").
@@ -1758,15 +1761,16 @@ When HEADING is non-nil, prepend a second-level org heading line."
    "Node %s no longer exists"))
 
 (defun autoslip-roam-chain-refresh ()
-  "Refresh the current chain-of-thought buffer from its source note."
+  "Refresh the current chain view from its source note."
   (interactive)
-  (let ((source autoslip-roam--chain-source-buffer))
+  ;; Both variables are local to this view, so read them before
+  ;; switching to the source note.
+  (let ((source autoslip-roam--chain-source-buffer)
+        (show autoslip-roam--chain-show-function))
     (if (not (buffer-live-p source))
         (message "Source buffer is no longer available")
       (with-current-buffer source
-        (if autoslip-roam--chain-crosslinks
-            (autoslip-roam-show-crosslinked-chains)
-          (autoslip-roam-show-chain-of-thought))))))
+        (funcall show)))))
 
 (defun autoslip-roam-chain-insert-into-source ()
   "Insert the chain rendered in this buffer into the source note."
@@ -1842,7 +1846,9 @@ SOURCE is remembered so that the \"i\" key can insert back into it."
            autoslip-roam--buffer-rule
            "RET: visit   i: insert into source   g: refresh   q: quit\n\n")
    (lambda ()
-     (setq autoslip-roam--chain-data chain)
+     (setq autoslip-roam--chain-data chain
+           autoslip-roam--chain-show-function
+           #'autoslip-roam-show-chain-of-thought)
      (autoslip-roam--insert-chain-buttons chain))))
 
 ;;;###autoload
@@ -1916,7 +1922,9 @@ heading at the same or shallower level.  Returns them in document order."
            autoslip-roam--buffer-rule
            "RET: visit   i: insert all into source   g: refresh   q: quit\n\n")
    (lambda ()
-     (setq autoslip-roam--chain-crosslinks chains)
+     (setq autoslip-roam--chain-crosslinks chains
+           autoslip-roam--chain-show-function
+           #'autoslip-roam-show-crosslinked-chains)
      (if (null chains)
          (insert "No cross-linked notes with folgezettel addresses found.\n")
        (dolist (chain chains)

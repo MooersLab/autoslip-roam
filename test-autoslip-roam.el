@@ -1359,6 +1359,38 @@ The legacy bare-integer root title (\"1 Root\") canonicalizes to \"1.\"."
               (kill-buffer
                autoslip-roam-crosslinked-chains-buffer-name))))))))
 
+(ert-deftest test-chain-refresh-keeps-the-view ()
+  "Refreshing the cross-linked chains shows them again, even when empty.
+The plain chain of thought must not be opened instead."
+  (let ((source (test-autoslip-roam--create-mock-node
+                 "id-s" "2. Source" "/tmp/2.org"))
+        (target (test-autoslip-roam--create-mock-node
+                 "id-1" "1. Target" "/tmp/1.org")))
+    (test-autoslip-roam--with-mock-nodes (list source target)
+      (cl-letf (((symbol-function 'autoslip-roam--maybe-sync-db) #'ignore)
+                ((symbol-function 'org-roam-node-at-point) (lambda () source))
+                ((symbol-function 'org-roam-node-from-id) (lambda (_id) target))
+                ((symbol-function 'switch-to-buffer-other-window) #'ignore))
+        (with-temp-buffer
+          (insert "#+title: 2. Source\n\n* Cross References\n")
+          (unwind-protect
+              (progn
+                (autoslip-roam-show-crosslinked-chains)
+                (insert "[[id:id-1][Target]]\n")
+                (dotimes (_ 2)
+                  (with-current-buffer
+                      autoslip-roam-crosslinked-chains-buffer-name
+                    (autoslip-roam-chain-refresh)
+                    (should (equal 1 (length autoslip-roam--chain-crosslinks)))))
+                (should-not (get-buffer autoslip-roam-chain-buffer-name))
+                (autoslip-roam-show-chain-of-thought)
+                (with-current-buffer autoslip-roam-chain-buffer-name
+                  (autoslip-roam-chain-refresh)
+                  (should (equal 1 (length autoslip-roam--chain-data)))))
+            (dolist (name (list autoslip-roam-chain-buffer-name
+                                autoslip-roam-crosslinked-chains-buffer-name))
+              (when (get-buffer name) (kill-buffer name)))))))))
+
 ;;; ============================================================================
 ;;; Test Runner Helper
 ;;; ============================================================================
