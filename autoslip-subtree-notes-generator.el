@@ -304,87 +304,94 @@ is a list of names that are already planned."
           (user-error "The file %s already exists" candidate)))))
     file))
 
-(defun autoslip-subtree-notes-generator--plan (parent-address kinds &optional outline)
+(defun autoslip-subtree-notes-generator--new-note (item title file kinds parent-depth)
+  "Return the note plist for the outline ITEM with TITLE, planned as FILE.
+KINDS is the list of kinds in level order.  PARENT-DEPTH is the depth of
+the address that the outline hangs from."
+  (let* ((address (plist-get item :address))
+         (level (1+ (- (autoslip-roam--address-depth address) parent-depth))))
+    (append item
+            (list :title title
+                  :kind (autoslip-subtree-notes-generator--kind kinds level)
+                  :id (org-id-uuid)
+                  :file file
+                  :parent (autoslip-roam--parse-address address)))))
+
+(defun autoslip-subtree-notes-generator--add-parents (notes locations)
+  "Return NOTES with the ID and the file of each parent added.
+LOCATIONS is a hash table that maps an address to a cons cell (ID . FILE).
+The key :parent-new tells whether the parent is one of NOTES.  Signal an
+error when a parent is in neither the outline nor the vault."
+  (let ((addresses (mapcar (lambda (note) (plist-get note :address)) notes))
+        (orphans (cl-remove-if
+                  (lambda (note) (gethash (plist-get note :parent) locations))
+                  notes)))
+    (when orphans
+      (user-error "These headlines have no parent note: %s"
+                  (mapconcat (lambda (note) (plist-get note :address))
+                             orphans ", ")))
+    (mapcar (lambda (note)
+              (let* ((parent (plist-get note :parent))
+                     (location (gethash parent locations)))
+                (append note
+                        (list :parent-id (car location)
+                              :parent-file (cdr location)
+                              :parent-new (and (member parent addresses) t)))))
+            notes)))
+
+(defun autoslip-subtree-notes-generator--plan (parent-address kinds &optional source)
   "Return the plan for the current buffer, the note with PARENT-ADDRESS.
-KINDS is the list of kinds in level order.  OUTLINE is the outline
+KINDS is the list of kinds in level order.  SOURCE is the outline
 source, and nil means the current buffer.  The plan is a plist with
-the keys :parent-id, :parent-file, :new, and :skipped.  :new is a list of
-note plists and :skipped a list of addresses that are already in use."
+the keys :parent-id, :parent-file, :parent-address, :source, :new, and
+:skipped.  :new is a list of note plists and :skipped a list of
+addresses that are already in use."
   (let* ((parent-file (buffer-file-name (buffer-base-buffer)))
          (parent-id (org-entry-get (point-min) "ID"))
-         (source outline)
-         (outline (autoslip-subtree-notes-generator--outline-items
-                   parent-address source))
-         (table (progn (autoslip-roam--maybe-sync-db)
-                       (autoslip-roam--address-table)))
+         (parent-depth (autoslip-roam--address-depth parent-address))
+         (source-name (autoslip-subtree-notes-generator--source-name source))
+         (items (autoslip-subtree-notes-generator--outline-items
+                 parent-address source))
+         (existing (progn (autoslip-roam--maybe-sync-db)
+                          (autoslip-roam--address-table)))
          (directory (file-name-directory parent-file))
          (stamped (string-match-p "\\`[0-9]\\{14\\}-"
                                   (file-name-nondirectory parent-file)))
          (time (list (current-time)))
-         (depth0 (autoslip-roam--address-depth parent-address))
-         (ids (make-hash-table :test #'equal))
-         (new nil) (skipped nil) (taken nil))
-    (unless outline
+         ;; Address -> (ID . FILE) of every existing or planned note.
+         (locations (make-hash-table :test #'equal))
+         (new nil) (skipped nil) (files nil))
+    (unless items
       (user-error "No headline with an address below %s was found in %s"
-                  parent-address
-                  (autoslip-subtree-notes-generator--source-name source)))
+                  parent-address source-name))
     ;; Check the templates before anything is planned.
     (dolist (kind (delete-dups (copy-sequence kinds)))
       (autoslip-subtree-notes-generator--template kind))
-    ;; Known notes: the parent and every note of the vault with an address.
     (maphash (lambda (address node)
                (puthash address (cons (org-roam-node-id node)
                                       (org-roam-node-file node))
-                        ids))
-             table)
-    (puthash parent-address (cons parent-id parent-file) ids)
+                        locations))
+             existing)
+    (puthash parent-address (cons parent-id parent-file) locations)
     ;; Split the outline into new notes and notes that exist.
-    (dolist (item outline)
+    (dolist (item items)
       (let ((address (plist-get item :address)))
-        (if (gethash address table)
+        (if (gethash address existing)
             (push address skipped)
           (let* ((title (concat address " " (plist-get item :heading)))
-                 (level (1+ (- (autoslip-roam--address-depth address) depth0)))
                  (file (autoslip-subtree-notes-generator--file-name
-                        title directory stamped time taken))
-                 (id (org-id-uuid)))
-            (push file taken)
-            (puthash address (cons id file) ids)
-            (push (append item
-                          (list :title title
-                                :kind (autoslip-subtree-notes-generator--kind
-                                       kinds level)
-                                :id id
-                                :file file
-                                :parent (autoslip-roam--parse-address address)))
-                  new)))))
-    (setq new (nreverse new))
-    ;; Every new note needs a parent note.
-    (let ((orphans (cl-remove-if
-                    (lambda (note) (gethash (plist-get note :parent) ids))
-                    new)))
-      (when orphans
-        (user-error "These headlines have no parent note: %s"
-                    (mapconcat (lambda (note) (plist-get note :address))
-                               orphans ", "))))
-    ;; Record the ID and file of each parent, and who is new.
-    (let ((new-addresses (mapcar (lambda (note) (plist-get note :address)) new)))
-      (setq new
-            (mapcar
-             (lambda (note)
-               (let* ((parent (plist-get note :parent))
-                      (cell (gethash parent ids)))
-                 (append note
-                         (list :parent-id (car cell)
-                               :parent-file (cdr cell)
-                               :parent-new (and (member parent new-addresses)
-                                                t)))))
-             new)))
+                        title directory stamped time files))
+                 (note (autoslip-subtree-notes-generator--new-note
+                        item title file kinds parent-depth)))
+            (push file files)
+            (puthash address (cons (plist-get note :id) file) locations)
+            (push note new)))))
     (list :parent-id parent-id
           :parent-file parent-file
           :parent-address parent-address
-          :source (autoslip-subtree-notes-generator--source-name source)
-          :new new
+          :source source-name
+          :new (autoslip-subtree-notes-generator--add-parents
+                (nreverse new) locations)
           :skipped (nreverse skipped))))
 
 ;;; ---------------------------------------------------------------------------

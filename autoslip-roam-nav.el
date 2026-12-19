@@ -122,20 +122,8 @@ begin with it."
 
 (defun autoslip-roam-nav--build-index ()
   "Read all folgezettel notes once and fill the lookup tables."
-  (let ((index (make-hash-table :test #'equal))
+  (let ((index (autoslip-roam--address-table))
         (children (make-hash-table :test #'equal)))
-    (dolist (node (org-roam-node-list))
-      (when-let* ((title (org-roam-node-title node))
-                  (address (autoslip-roam--extract-from-title title)))
-        ;; When an address is found in two titles, keep the note whose
-        ;; title begins with the address.  Otherwise keep the first one.
-        ;; This stops \"Untitled 3\" from hiding the root \"3. Topic\".
-        (let ((existing (gethash address index)))
-          (when (or (null existing)
-                    (and (autoslip-roam-nav--leading-address-p address title)
-                         (not (autoslip-roam-nav--leading-address-p
-                               address (org-roam-node-title existing)))))
-            (puthash address node index)))))
     (maphash
      (lambda (address node)
        (let* ((parent (autoslip-roam--parse-address address))
