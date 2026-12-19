@@ -204,6 +204,10 @@ M-x autoslip-roam-insert-next-child RET
 
 The package suggests `1.1` as the first child. Enter a title when prompted.
 
+![Animation: a child note is created and the parent note gains a link to it](images/autoslip-roam-create-child.gif)
+
+*A sample vault in which the note `1.` already has two children, so the package suggests `1.3`. The new note is linked to its parent, and the parent gains a link to the new note.*
+
 ### 4. Verify the Links
 
 **Child note (1.1 First Subtopic):**
@@ -526,6 +530,10 @@ The menu shows the chain above the current note, its neighbors, and its children
 
 *The menu with a sample vault. The image is drawn from the text of the menu, so the colors of your theme will differ.*
 
+![Animation: walking down and up the hierarchy in the transient menu](images/autoslip-roam-nav-menu.gif)
+
+*Moving from the root notes down to `1.2b`, across to its sibling, and back up, and then visiting the note.*
+
 Load the optional file and bind the command:
 
 ```elisp
@@ -565,6 +573,10 @@ Load the optional file and bind the command:
 
 *The dashboard with a sample vault.*
 
+![Animation: unfolding notes and filtering the tree in the dashboard](images/autoslip-roam-html-dashboard.gif)
+
+*Unfolding two levels, filtering the notes, clearing the filter, and unfolding all notes.*
+
 Load the optional file and bind the command:
 
 ```elisp
@@ -598,6 +610,10 @@ Roots and orphans follow the same rules as in the transient menu.
 The subtree note generator creates a whole branch at once.
 You write the branch as an outline of addressed headlines, and one command turns each headline into a note with its parent and child links in place.
 Think of the outline as the blueprint and of the generator as the builder.
+
+![Animation: five notes are generated from an outline in the parent note](images/autoslip-subtree-generator.gif)
+
+*One command turns the outline into five linked notes. The tutorial below goes through the same steps.*
 
 Load the optional file:
 
