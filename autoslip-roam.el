@@ -1258,6 +1258,14 @@ Examples: a -> b, z -> aa, az -> ba, zz -> aaa"
           (concat (autoslip-roam--next-letter-sequence head) "a")
         (concat head (string (1+ last-char)))))))
 
+(defun autoslip-roam--later-letters-p (a b)
+  "Return non-nil if the letters A come after the letters B as children.
+The children run from \"a\" to \"z\" and go on with \"aa\", so a longer
+string comes after every shorter one."
+  (if (= (length a) (length b))
+      (string> a b)
+    (> (length a) (length b))))
+
 (defun autoslip-roam-suggest-next-child (parent-address)
   "Suggest the next child address for PARENT-ADDRESS.
 Returns a list of valid suggestions based on the parent's type.
@@ -1289,7 +1297,8 @@ Returns nil with an error message if PARENT-ADDRESS is invalid."
           (list (concat parent (number-to-string (1+ highest))))))
        ;; A subtopic ("7.1") is followed by a letter, never a second dot.
        ((string-match-p "\\." parent)
-        (let ((highest (car (sort suffixes #'string>))))
+        (let ((highest (car (sort suffixes
+                                  #'autoslip-roam--later-letters-p))))
           (list (concat parent
                         (autoslip-roam--next-letter-sequence
                          (or highest ""))))))))))

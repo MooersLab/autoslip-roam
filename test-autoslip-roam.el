@@ -401,6 +401,17 @@ first available child because `extract-from-title' canonicalizes."
       (let ((suggestions (autoslip-roam-suggest-next-child "7.1")))
         (should (equal '("7.1aa") suggestions))))))
 
+;; "aa" comes before "z" in the dictionary but after it in the sequence of
+;; children, so the suggestion has to compare lengths first.
+(ert-deftest test-suggest-next-child-after-double-letters ()
+  "After \"z\", \"aa\", and \"ab\" the suggestion is \"ac\", not \"aa\" again."
+  (test-autoslip-roam--with-mock-nodes
+      (mapcar (lambda (letters)
+                (test-autoslip-roam--create-mock-node
+                 letters (format "7.1%s Child" letters) "/tmp/child.org"))
+              '("aa" "z" "b" "ab"))
+    (should (equal '("7.1ac") (autoslip-roam-suggest-next-child "7.1")))))
+
 (ert-deftest test-suggest-next-child-invalid-parent ()
   "Test that invalid parent returns nil."
   (test-autoslip-roam--with-mock-nodes '()
