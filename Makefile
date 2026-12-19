@@ -57,48 +57,18 @@ SEQ_PATH := $(call find-dep,seq)
 ORG_PATH := $(wildcard $(STRAIGHT_BUILD_DIR)/org)
 TRANSIENT_PATH := $(call find-dep,transient)
 
-# Build load path
-LOAD_PATH = -L .
-ifneq ($(ORG_PATH),)
-    LOAD_PATH += -L $(ORG_PATH)
-endif
-ifneq ($(TRANSIENT_PATH),)
-    LOAD_PATH += -L $(TRANSIENT_PATH)
-endif
-ifneq ($(COMPAT_PATH),)
-    LOAD_PATH += -L $(COMPAT_PATH)
-endif
-ifneq ($(COND_LET_PATH),)
-    LOAD_PATH += -L $(COND_LET_PATH)
-endif
-ifneq ($(LLAMA_PATH),)
-    LOAD_PATH += -L $(LLAMA_PATH)
-endif
-ifneq ($(SEQ_PATH),)
-    LOAD_PATH += -L $(SEQ_PATH)
-endif
-ifneq ($(DASH_PATH),)
-    LOAD_PATH += -L $(DASH_PATH)
-endif
-ifneq ($(S_PATH),)
-    LOAD_PATH += -L $(S_PATH)
-endif
-ifneq ($(F_PATH),)
-    LOAD_PATH += -L $(F_PATH)
-endif
-ifneq ($(EMACSQL_PATH),)
-    LOAD_PATH += -L $(EMACSQL_PATH)
-endif
-ifneq ($(MAGIT_SECTION_PATH),)
-    LOAD_PATH += -L $(MAGIT_SECTION_PATH)
-endif
-ifneq ($(ORG_ROAM_PATH),)
-    LOAD_PATH += -L $(ORG_ROAM_PATH)
-endif
-LOAD_PATH += -L $(CUSTOM_PACKAGE_DIR) -L $(STANDARD_PACKAGE_DIR)
+# Build load path. Dependencies that were not found are empty and drop out.
+DEP_PATHS = $(ORG_PATH) $(TRANSIENT_PATH) $(COMPAT_PATH) $(COND_LET_PATH) \
+  $(LLAMA_PATH) $(SEQ_PATH) $(DASH_PATH) $(S_PATH) $(F_PATH) $(EMACSQL_PATH) \
+  $(MAGIT_SECTION_PATH) $(ORG_ROAM_PATH)
+LOAD_PATH = -L . $(addprefix -L ,$(DEP_PATHS)) \
+  -L $(CUSTOM_PACKAGE_DIR) -L $(STANDARD_PACKAGE_DIR)
 
 # Batch mode flags
 BATCH_FLAGS = --batch --no-init-file $(LOAD_PATH)
+
+# Start of every command that runs the tests of the core package
+RUN_CORE_TESTS = $(EMACS) $(BATCH_FLAGS) -l ert -l $(PACKAGE) -l $(TEST_FILE)
 
 # ==============================================================================
 # Targets
@@ -144,69 +114,37 @@ test: check-deps test-batch ## Run all tests (default test target)
 
 test-batch: ## Run all tests in batch mode
 	@echo "Running all tests..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
-		-f ert-run-tests-batch-and-exit
+	$(RUN_CORE_TESTS) -f ert-run-tests-batch-and-exit
 
 test-unit: ## Run unit tests only
 	@echo "Running unit tests..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
-		--eval '(ert-run-tests-batch-and-exit "^test-\\(parse\\|extract\\|next-letter\\|validate\\|suggest\\|find\\|index\\)")'
+	$(RUN_CORE_TESTS) --eval '(ert-run-tests-batch-and-exit "^test-\\(parse\\|extract\\|next-letter\\|validate\\|suggest\\|find\\|index\\)")'
 
 test-integration: ## Run integration tests only
 	@echo "Running integration tests..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
-		--eval '(ert-run-tests-batch-and-exit "^test-\\(insert\\|bidirectional\\|mode\\)")'
+	$(RUN_CORE_TESTS) --eval '(ert-run-tests-batch-and-exit "^test-\\(insert\\|bidirectional\\|mode\\)")'
 
 test-edge: ## Run edge case tests only
 	@echo "Running edge case tests..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
-		--eval '(ert-run-tests-batch-and-exit "^test-edge")'
+	$(RUN_CORE_TESTS) --eval '(ert-run-tests-batch-and-exit "^test-edge")'
 
 test-regression: ## Run regression tests only
 	@echo "Running regression tests..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
-		--eval '(ert-run-tests-batch-and-exit "^test-regression")'
+	$(RUN_CORE_TESTS) --eval '(ert-run-tests-batch-and-exit "^test-regression")'
 
 test-perf: ## Run performance tests only
 	@echo "Running performance tests..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
-		--eval '(ert-run-tests-batch-and-exit "^test-perf")'
+	$(RUN_CORE_TESTS) --eval '(ert-run-tests-batch-and-exit "^test-perf")'
 
 test-verbose: ## Run all tests with verbose output
 	@echo "Running tests with verbose output..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
-		--eval '(setq ert-batch-print-level 10)' \
+	$(RUN_CORE_TESTS) --eval '(setq ert-batch-print-level 10)' \
 		--eval '(setq ert-batch-print-length 100)' \
 		-f ert-run-tests-batch-and-exit
 
 test-specific: ## Run a specific test (use TEST=test-name)
 	@echo "Running test: $(TEST)..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
-		--eval "(ert-run-tests-batch-and-exit '$(TEST))"
+	$(RUN_CORE_TESTS) --eval "(ert-run-tests-batch-and-exit '$(TEST))"
 
 test-nav: ## Run the tests of the transient navigation menu
 	@echo "Running navigation tests..."
@@ -224,11 +162,7 @@ test-html: ## Run the tests of the browser dashboard
 
 test-quick: ## Run quick test suite (parsing and validation)
 	@echo "Running quick tests..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
-		--eval '(ert-run-tests-batch-and-exit "^test-\\(parse\\|validate\\)")'
+	$(RUN_CORE_TESTS) --eval '(ert-run-tests-batch-and-exit "^test-\\(parse\\|validate\\)")'
 
 test-interactive: ## Run tests interactively in Emacs
 	@echo "Running tests interactively..."
