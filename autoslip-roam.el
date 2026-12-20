@@ -3,7 +3,7 @@
 ;; Copyright (C) 2025
 
 ;; Author: Blaine Mooers
-;; Version: 3.2.0
+;; Version: 3.2.1
 ;; Package-Requires: ((emacs "27.1") (org-roam "2.0"))
 ;; Keywords: org-mode, org-roam, zettelkasten, folgezettel
 ;; URL: https://github.com/MooersLab/autoslip-roam
@@ -660,6 +660,28 @@ Dispatches on `autoslip-roam-link-storage'."
   (pcase autoslip-roam-link-storage
     ('properties (autoslip-roam--insert-forward-link-properties child-node parent-file))
     (_           (autoslip-roam--insert-forward-link-headings child-node parent-file))))
+
+(defun autoslip-roam--update-forward-link (child-id old-title new-title file)
+  "Show NEW-TITLE in the child link to CHILD-ID in FILE.
+Only a link under `autoslip-roam-forward-link-heading' whose description
+is OLD-TITLE is changed, so a description of your own is kept."
+  (with-current-buffer (find-file-noselect file)
+    (save-excursion
+      (save-restriction
+        (widen)
+        (goto-char (point-min))
+        (let ((case-fold-search nil)
+              (heading autoslip-roam-forward-link-heading))
+          (when (and (or (null heading)
+                         (re-search-forward
+                          (autoslip-roam--heading-regexp heading) nil t))
+                     (search-forward
+                      (autoslip-roam--format-link child-id old-title)
+                      (and heading (autoslip-roam--section-end)) t))
+            (replace-match (autoslip-roam--format-link child-id new-title)
+                           t t)
+            (save-buffer)
+            (org-roam-db-update-file file)))))))
 
 (defun autoslip-roam--insert-crosslink (_target-node source-node target-file)
   "Insert a reciprocal cross-link to SOURCE-NODE in TARGET-FILE.
@@ -2014,33 +2036,57 @@ Dispatches on `autoslip-roam-link-storage'."
       (remove child-id (autoslip-roam--children-property-ids))))
     (_ (autoslip-roam--remove-forward-link-line child-id))))
 
+(defun autoslip-roam--rename-root-slug (base old-addr new-addr)
+  "Return the file name BASE of a root with OLD-ADDR replaced by NEW-ADDR.
+A slug drops the period of a root, so \"1. Topic\" is in \"1_topic.org\".
+A lone number is common in file names.  It counts as the address only at
+the start of BASE or after a timestamp of eight or more digits.
+Return nil when the address is not there."
+  (when (and (autoslip-roam--root-address-p old-addr)
+             (string-match (concat "\\`\\(\\(?:[0-9]\\{8,\\}[-_]\\)?\\)"
+                                   (string-remove-suffix "." old-addr)
+                                   "\\([^0-9a-z]\\)")
+                           base))
+    (let* ((prefix (match-string 1 base))
+           (next (match-string 2 base))
+           (rest (substring base (match-beginning 2)))
+           ;; Write "3.1" in the style of the rest of the file name.
+           (separator (if (member next '("_" "-")) next ".")))
+      (concat prefix
+              (replace-regexp-in-string
+               "\\." separator (string-remove-suffix "." new-addr) t t)
+              rest))))
+
 (defun autoslip-roam--compute-renamed-file (file old-addr new-addr)
   "Return a renamed FILE with OLD-ADDR replaced by NEW-ADDR in its basename.
 Tries the literal form first, then the common org-roam slug variants
-where \".\" is rendered as \"_\" or \"-\".  Returns nil if no form of
+where \".\" is rendered as \"_\" or \"-\", and last the slug of a root,
+which has no period at all.  Returns nil if no form of
 OLD-ADDR is present, or if the rename would not change the basename."
   (when (and file (stringp file) old-addr new-addr
              (not (string-empty-p old-addr)))
     (let* ((base (file-name-nondirectory file))
            (new-base
-            (seq-some
-             (lambda (separator)
-               (let ((old (replace-regexp-in-string "\\." separator old-addr t t))
-                     ;; In a slug the final period of a root is dropped.
-                     (new (replace-regexp-in-string
-                           "\\." separator
-                           (if (string= separator ".")
-                               new-addr
-                             (string-remove-suffix "." new-addr))
-                           t t)))
-                 (when (string-match (concat "\\(^\\|[^0-9a-z]\\)"
-                                             (regexp-quote old)
-                                             "\\([^0-9a-z]\\|$\\)")
-                                     base)
-                   (replace-match
-                    (concat (match-string 1 base) new (match-string 2 base))
-                    t t base))))
-             '("." "_" "-"))))
+            (or
+             (seq-some
+              (lambda (separator)
+                (let ((old (replace-regexp-in-string "\\." separator old-addr t t))
+                      ;; In a slug the final period of a root is dropped.
+                      (new (replace-regexp-in-string
+                            "\\." separator
+                            (if (string= separator ".")
+                                new-addr
+                              (string-remove-suffix "." new-addr))
+                            t t)))
+                  (when (string-match (concat "\\(^\\|[^0-9a-z]\\)"
+                                              (regexp-quote old)
+                                              "\\([^0-9a-z]\\|$\\)")
+                                      base)
+                    (replace-match
+                     (concat (match-string 1 base) new (match-string 2 base))
+                     t t base))))
+              '("." "_" "-"))
+             (autoslip-roam--rename-root-slug base old-addr new-addr))))
       (when (and new-base (not (string= new-base base)))
         (expand-file-name new-base (file-name-directory file))))))
 
@@ -2218,7 +2264,12 @@ for that."
     ;; Add the forward link to the new parent
     (when-let* ((new-parent (autoslip-roam--parent-of-address new-address)))
       (autoslip-roam--insert-forward-link
-       node (org-roam-node-file new-parent)))
+       ;; NODE still has the old title, and the link shows the title.
+       (org-roam-node-create
+        :id (org-roam-node-id node)
+        :title (autoslip-roam--retitle
+                (org-roam-node-title node) old-address new-address))
+       (org-roam-node-file new-parent)))
     (message "Reparented %s -> %s" old-address new-address)))
 
 (defun autoslip-roam-reparent-subtree (new-address)
@@ -2226,8 +2277,9 @@ for that."
 Every descendant keeps its place below the moved note.  Its address is
 changed as described in `autoslip-roam--rebase-descendant': numbers and
 letters are exchanged when NEW-ADDRESS needs the other kind of child.
-The links between the notes use node IDs and stay valid; only titles and
-filenames change for the descendants."
+The links between the notes use node IDs and stay valid.  The titles and
+filenames of the descendants change, and so does the text of the links to
+them in the Child Notes of their parents."
   (interactive (list (read-string "New folgezettel address for subtree root: ")))
   (autoslip-roam--maybe-sync-db)
   (let* ((node (autoslip-roam--addressed-node-at-point))
@@ -2241,8 +2293,22 @@ filenames change for the descendants."
       ;; Reparent the head first (this also swaps its parent pointer)
       (autoslip-roam-reparent new-address)
       ;; Then each descendant (top-down order is already the sort order)
-      (pcase-dolist (`(,old ,new ,descendant) moves)
-        (autoslip-roam--apply-reparent-to-node descendant old new))
+      (let ((moved-files      ; old address -> file of the moved note
+             (list (cons old-address
+                         (org-roam-node-file
+                          (org-roam-node-from-id (org-roam-node-id node)))))))
+        (pcase-dolist (`(,old ,new ,descendant) moves)
+          (push (cons old (autoslip-roam--apply-reparent-to-node
+                           descendant old new))
+                moved-files)
+          ;; The parent moved earlier, so its file has its final name.
+          (when-let* ((parent-file (cdr (assoc (autoslip-roam--parse-address old)
+                                               moved-files)))
+                      (title (org-roam-node-title descendant)))
+            (autoslip-roam--update-forward-link
+             (org-roam-node-id descendant)
+             title (autoslip-roam--retitle title old new)
+             parent-file))))
       (message "Reparented subtree %s -> %s (%d descendants)"
                old-address new-address (length moves)))))
 

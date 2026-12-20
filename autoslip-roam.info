@@ -1,7 +1,7 @@
 This is autoslip-roam.info, produced by makeinfo version 7.3 from
 autoslip-roam.texi.
 
-This manual is for Autoslip Roam (version 3.2.0).
+This manual is for Autoslip Roam (version 3.2.1).
 
    Copyright © 2025 Blaine Mooers.
 
@@ -25,7 +25,7 @@ This manual describes Autoslip Roam, an Emacs package that provides
 automatic bidirectional link generation for org-roam notes using
 folgezettel (Luhmann-style) indexing.
 
-   This manual is for Autoslip Roam (version 3.2.0).
+   This manual is for Autoslip Roam (version 3.2.1).
 
    Copyright © 2025 Blaine Mooers.
 
@@ -579,7 +579,9 @@ File: autoslip-roam.info,  Node: Commands,  Next: Navigation Menu,  Prev: Custom
  -- Command: autoslip-roam-reparent-subtree new-address
      Like ‘autoslip-roam-reparent’, but also moves every descendant of
      the current note so that their addresses all shift to live under
-     NEW-ADDRESS.  The command pre-checks for address collisions with
+     NEW-ADDRESS.  The links to the moved notes in the Child Notes
+     sections show the new addresses, unless you wrote a description of
+     your own.  The command pre-checks for address collisions with
      unrelated notes and aborts without making changes if any are found.
 
      Numbers and letters alternate in an address, so a move can require
@@ -986,7 +988,7 @@ File: autoslip-roam.info,  Node: Testing,  Next: Troubleshooting,  Prev: Repairi
 12 Testing
 **********
 
-The package includes 160 tests: 122 for the core, 16 for the navigation
+The package includes 188 tests: 150 for the core, 16 for the navigation
 menu, 8 for the browser dashboard, and 14 for the subtree note
 generator.  The second and third groups run with ‘make test-nav’ and
 ‘make test-html’.  The tests of the subtree note generator are in
@@ -1032,26 +1034,31 @@ Extraction             6       Title extraction, including the refusal
                                of addresses with two periods
 Letter sequences       5       Alphabet incrementing
 Validation             13      Address validation
-Suggestions            8       Child suggestions
+Suggestions            9       Child suggestions
 Parent lookup          6       Find-parent and index-exists helpers
 Link insertion         6       File operations
+Child link order       9       Position of new child links and
+                               ‘reverse-link-list’
 Integration            2       Full workflows
 Edge cases             5       Boundary conditions
 Regression             5       Fixed bugs
 Performance            2       Speed tests
 Address helpers        5       Depth, tokens, canonical ordering
 Children lookup        2       Direct-children discovery
-Rename helpers         4       Address-driven file renaming
+Rename helpers         7       Address-driven file renaming
 Link storage           3       Property-drawer storage mode
 Reparent helpers       3       Title, backlink, and forward-link
                                rewrites
+Reparent addresses     5       New addresses and titles of moved notes
+Reparent in a vault    9       Reparent commands with a real org-roam
+                               database
 Tree view              2       ‘show-tree’ buffer contents
 Navigation             3       ‘goto-parent’ and ‘list-children’
                                commands
 Chain of thought       9       Ancestor walk, org-list rendering, ‘show’
                                and ‘insert’
-Cross-linked chains    5       Cross-link id extraction and
-                               ‘show-crosslinked-chains’
+Cross-linked chains    6       Cross-link id extraction,
+                               ‘show-crosslinked-chains’, and refreshing
 Child creation         5       ‘create-child’ and linking of a note that
                                is not yet in the database
 Duplicate guard        3       Existing parent and child links are left
@@ -1231,13 +1238,13 @@ Node: Folgezettel Addresses6659
 Node: Usage8947
 Node: Customization11394
 Node: Commands16061
-Node: Navigation Menu22729
-Node: Browser Dashboard25847
-Node: Subtree Note Generator27835
-Node: Repairing Links35413
-Node: Testing37041
-Node: Troubleshooting40923
-Node: Index42135
+Node: Navigation Menu22865
+Node: Browser Dashboard25983
+Node: Subtree Note Generator27971
+Node: Repairing Links35549
+Node: Testing37177
+Node: Troubleshooting41371
+Node: Index42583
 
 End Tag Table
 

@@ -965,6 +965,29 @@ The root lookup uses the canonical form \"1.\" with trailing period."
                  (autoslip-roam--compute-renamed-file
                   "/tmp/1_2_topic.org" "1.2" "4."))))
 
+(ert-deftest test-compute-renamed-file-from-root ()
+  "The file of a root is renamed in every common style of file name."
+  (pcase-dolist (`(,old-name ,new ,new-name)
+                 '(("1_topic.org" "3.1" "3_1_topic.org")
+                   ("1-topic.org" "3.1" "3-1-topic.org")
+                   ("1_topic.org" "3." "3_topic.org")
+                   ("1 topic.org" "3.1" "3.1 topic.org")
+                   ("1. topic.org" "3.1" "3.1 topic.org")
+                   ("1. topic.org" "3." "3. topic.org")
+                   ("1.org" "3." "3.org")
+                   ("20260101120000-1_topic.org" "3.1a"
+                    "20260101120000-3_1a_topic.org")))
+    (should (equal (concat "/tmp/" new-name)
+                   (autoslip-roam--compute-renamed-file
+                    (concat "/tmp/" old-name) "1." new)))))
+
+(ert-deftest test-compute-renamed-file-from-root-other-number ()
+  "A number that is not the address of the root is left alone."
+  (dolist (name '("topic_1.org" "2026-1-5-topic.org" "11_topic.org"
+                  "1a_topic.org"))
+    (should-not (autoslip-roam--compute-renamed-file
+                 (concat "/tmp/" name) "1." "3.1"))))
+
 ;;; ============================================================================
 ;;; Unit Tests: New addresses of the descendants in a reparent
 ;;; ============================================================================
@@ -1126,6 +1149,59 @@ The ID of a note is \"id-\" and its address without the final period."
                      "4.1c Twig")
                    (test-autoslip-roam--titles)))
     (should (file-exists-p (expand-file-name "4_topic.org" org-roam-directory)))))
+
+(defun test-autoslip-roam--file-text (name)
+  "Return the text of the file NAME in the vault."
+  (with-temp-buffer
+    (insert-file-contents (expand-file-name name org-roam-directory))
+    (buffer-string)))
+
+(ert-deftest test-reparent-renames-root-file ()
+  "Moving a root renames its file, and the old file is gone."
+  (dolist (command '(autoslip-roam-reparent autoslip-roam-reparent-subtree))
+    (test-autoslip-roam--with-vault '("1. Root" "3 Other")
+      (test-autoslip-roam--reparent command "id-1" "3.1")
+      (org-roam-db-sync)
+      (should (equal '("3_1_root.org" "3_other.org")
+                     (directory-files org-roam-directory nil "\\.org\\'")))
+      (should (equal '("3 Other" "3.1 Root") (test-autoslip-roam--titles))))))
+
+(ert-deftest test-reparent-new-parent-link-text ()
+  "The link in the new parent shows the new address."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (test-autoslip-roam--reparent #'autoslip-roam-reparent "id-1.2a3" "3.1a")
+    (should (string-match-p
+             (regexp-quote "[[id:id-1.2a3][3.1a Twig]]")
+             (test-autoslip-roam--file-text "3_1_sub.org")))))
+
+(ert-deftest test-reparent-subtree-updates-child-link-text ()
+  "Child links between moved notes show the new addresses.
+A description that is not the old title of the child is kept, and so is
+a link outside the Child Notes section."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (autoslip-roam-repair-links nil t)
+    (with-current-buffer
+        (find-file-noselect (expand-file-name "1_2a_leaf.org" org-roam-directory))
+      (goto-char (point-min))
+      (re-search-forward "1\\.2a3 Twig")
+      (replace-match "My twig")
+      (save-buffer))
+    (with-current-buffer
+        (find-file-noselect (expand-file-name "1_2_topic.org" org-roam-directory))
+      (goto-char (point-max))
+      (insert "* Log\n[[id:id-1.2a][1.2a Leaf]]\n")
+      (save-buffer))
+    (test-autoslip-roam--reparent #'autoslip-roam-reparent-subtree "id-1" "3.2")
+    (should (string-match-p (regexp-quote "[[id:id-1][3.2 Root]]")
+                            (test-autoslip-roam--file-text "3_other.org")))
+    (should (string-match-p (regexp-quote "[[id:id-1.2][3.2b Topic]]")
+                            (test-autoslip-roam--file-text "3_2_root.org")))
+    (let ((topic (test-autoslip-roam--file-text "3_2b_topic.org")))
+      (should (string-match-p (regexp-quote "[[id:id-1.2a][3.2b1 Leaf]]") topic))
+      (should (string-match-p (regexp-quote "* Log\n[[id:id-1.2a][1.2a Leaf]]")
+                              topic)))
+    (should (string-match-p (regexp-quote "[[id:id-1.2a3][My twig]]")
+                            (test-autoslip-roam--file-text "3_2b1_leaf.org")))))
 
 (ert-deftest test-reparent-subtree-refuses-collisions ()
   "Nothing changes when two notes would end up with the same address."

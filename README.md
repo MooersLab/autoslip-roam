@@ -1,5 +1,5 @@
 # Autoslip-Roam
-![Version](https://img.shields.io/static/v1?label=autoslip-roam&message=3.2.0&color=brightcolor)
+![Version](https://img.shields.io/static/v1?label=autoslip-roam&message=3.2.1&color=brightcolor)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Emacs](https://img.shields.io/badge/Emacs-27.1+-blueviolet.svg)](https://www.gnu.org/software/emacs/)
 [![org-roam](https://img.shields.io/badge/org--roam-2.0+-green.svg)](https://www.orgroam.com/)
@@ -496,7 +496,9 @@ current note:
 
 `autoslip-roam-reparent-subtree` does the same for the current note
 and recursively applies the shift to every descendant, so moving `1.2a` to
-`1.4a` also moves `1.2a3`, `1.2a3b`, and so on. The command pre-checks for
+`1.4a` also moves `1.2a3`, `1.2a3b`, and so on. The links to the moved
+notes in the `Child Notes` sections show the new addresses, unless you
+wrote a description of your own. The command pre-checks for
 collisions with unrelated notes before making any changes.
 
 Numbers and letters alternate in an address, so a move can require the
@@ -819,7 +821,7 @@ Only the root note is changed.
 
 ## Testing
 
-The package includes 160 tests: 122 for the core, 16 for the transient menu, 8 for the browser dashboard, and 14 for the subtree note generator.
+The package includes 188 tests: 150 for the core, 16 for the transient menu, 8 for the browser dashboard, and 14 for the subtree note generator.
 
 ### Running Tests from Command Line
 
@@ -879,22 +881,25 @@ M-x ert RET ^test-parse RET
 | Extraction | 6 | Title extraction, including the refusal of addresses with two periods |
 | Letter sequences | 5 | Alphabet incrementing |
 | Validation | 13 | Address validation |
-| Suggestions | 8 | Child suggestions |
+| Suggestions | 9 | Child suggestions |
 | Parent lookup | 6 | Find-parent and index-exists helpers |
 | Link insertion | 6 | File operations |
+| Child link order | 9 | Position of new child links and `reverse-link-list` |
 | Integration | 2 | Full workflows |
 | Edge cases | 5 | Boundary conditions |
 | Regression | 5 | Fixed bugs |
 | Performance | 2 | Speed tests |
 | Address helpers | 5 | Depth, tokens, canonical ordering |
 | Children lookup | 2 | Direct-children discovery |
-| Rename helpers | 4 | Address-driven file renaming |
+| Rename helpers | 7 | Address-driven file renaming |
 | Link storage | 3 | Property-drawer storage mode |
 | Reparent helpers | 3 | Title, backlink, and forward-link rewrites |
+| Reparent addresses | 5 | New addresses and titles of moved notes |
+| Reparent in a vault | 9 | Reparent commands with a real org-roam database |
 | Tree view | 2 | `show-tree` buffer contents |
 | Navigation | 3 | `goto-parent` and `list-children` commands |
 | Chain of thought | 9 | Ancestor walk, org-list rendering, `show` and `insert` |
-| Cross-linked chains | 5 | Cross-link id extraction and `show-crosslinked-chains` |
+| Cross-linked chains | 6 | Cross-link id extraction, `show-crosslinked-chains`, and refreshing |
 | Child creation | 5 | `create-child` and linking of a note that is not yet in the database |
 | Duplicate guard | 3 | Existing parent and child links are left alone |
 | Link repair | 5 | `repair-links` scan, report, confirmation, and both storage modes |
@@ -1026,8 +1031,8 @@ The package is actively maintained and used in the author's daily workflow.
 Core features (automatic bidirectional linking, validation, child-address
 suggestion, cross-reference links, navigation, tree view, chain of thought,
 cross-linked chains of thought, reparenting, and the quiet property-drawer
-storage mode) are covered by 122 ERT tests that run under `make test`.
-The optional files add 38 tests of their own, for a total of 160.
+storage mode) are covered by 150 ERT tests that run under `make test`.
+The optional files add 38 tests of their own, for a total of 188.
 Feedback and patches are welcome via the issue tracker.
 
 ## Additional considerations for existing org-roam users
@@ -1057,6 +1062,7 @@ I added a LaTeX preamble drawer to my note template to provide a compact format 
 
 | Version | Changes | Date |
 |:--------|:--------|:-----|
+| 3.2.1 | Refactored the code for readability without changing the commands or options, and added four animated GIFs to the README.md. Fixed six bugs. (1) Notes moved with `reparent` or `reparent-subtree` no longer vanish from the tree and the menu after a database sync. (2) The child suggested after `z` and `aa` is `ab` instead of `aa` again. (3) Moving a subtree between a root and a nested address gives its descendants valid addresses: numbers and letters are exchanged where needed, so moving `1.2` to `4.` turns `1.2a3` into `4.1c`. (4) The `g` key in the cross-linked chains buffer refreshes that buffer instead of opening the plain chain. (5) The `Child Notes` links to moved notes show the new addresses. (6) Moving a root note also renames its file. Expanded the test suite to 188 tests. | 2026-12-19 |
 | 3.2.0 | Added the subtree note generator (`autoslip-subtree-notes-generator.el`) as an optional file. It writes one linked note for each addressed headline of an outline that sits in the parent note, in a file, or in the clipboard. Fixed `autoslip-roam-regex`, which matched an address with more than one period such as `1.2.3`. Such a title is now treated as a title without an address. Expanded the test suite to 160 tests. | 2026-11-26 |
 | 3.1.0 | Added the transient navigation menu (`autoslip-roam-nav`) and the browser dashboard (`autoslip-roam-html-open`) as optional files. Added `autoslip-roam-repair-links`, `autoslip-roam-add-backlink-from-root-to-00-index`, and the Lisp entry point `autoslip-roam-create-child`. Existing parent and child links are no longer duplicated. Fixed automatic linking of a new note, which did nothing because the note was not yet in the org-roam database when the capture hook ran. The Makefile finds dependencies installed with straight.el. Expanded the test suite to 145 tests. | 2026-11-25 |
 | 3.0.1 | Bug fix and updated tests. | 2026-07-10 |

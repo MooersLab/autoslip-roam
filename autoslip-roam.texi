@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for Autoslip Roam (version 3.2.0).
+This manual is for Autoslip Roam (version 3.2.1).
 
 Copyright @copyright{} 2025 Blaine Mooers.
 
@@ -27,7 +27,7 @@ Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title Autoslip Roam Manual
 @subtitle Automatic Folgezettel Backlink Generation for Org-Roam
-@subtitle Version 3.2.0
+@subtitle Version 3.2.1
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -678,7 +678,9 @@ renames the file on disk.
 @deffn Command autoslip-roam-reparent-subtree new-address
 Like @code{autoslip-roam-reparent}, but also moves every descendant
 of the current note so that their addresses all shift to live under
-@var{new-address}.  The command pre-checks for address collisions with
+@var{new-address}.  The links to the moved notes in the Child Notes
+sections show the new addresses, unless you wrote a description of your
+own.  The command pre-checks for address collisions with
 unrelated notes and aborts without making changes if any are found.
 
 Numbers and letters alternate in an address, so a move can require the
@@ -1171,7 +1173,7 @@ index note.  Only the root note is changed.
 @cindex testing
 @cindex ERT
 
-The package includes 160 tests: 122 for the core, 16 for the navigation
+The package includes 188 tests: 150 for the core, 16 for the navigation
 menu, 8 for the browser dashboard, and 14 for the subtree note
 generator.  The second and third groups run with
 @command{make test-nav} and @command{make test-html}.  The tests of the
@@ -1219,22 +1221,25 @@ Or load and run specific categories:
 @item Extraction @tab 6 @tab Title extraction, including the refusal of addresses with two periods
 @item Letter sequences @tab 5 @tab Alphabet incrementing
 @item Validation @tab 13 @tab Address validation
-@item Suggestions @tab 8 @tab Child suggestions
+@item Suggestions @tab 9 @tab Child suggestions
 @item Parent lookup @tab 6 @tab Find-parent and index-exists helpers
 @item Link insertion @tab 6 @tab File operations
+@item Child link order @tab 9 @tab Position of new child links and @code{reverse-link-list}
 @item Integration @tab 2 @tab Full workflows
 @item Edge cases @tab 5 @tab Boundary conditions
 @item Regression @tab 5 @tab Fixed bugs
 @item Performance @tab 2 @tab Speed tests
 @item Address helpers @tab 5 @tab Depth, tokens, canonical ordering
 @item Children lookup @tab 2 @tab Direct-children discovery
-@item Rename helpers @tab 4 @tab Address-driven file renaming
+@item Rename helpers @tab 7 @tab Address-driven file renaming
 @item Link storage @tab 3 @tab Property-drawer storage mode
 @item Reparent helpers @tab 3 @tab Title, backlink, and forward-link rewrites
+@item Reparent addresses @tab 5 @tab New addresses and titles of moved notes
+@item Reparent in a vault @tab 9 @tab Reparent commands with a real org-roam database
 @item Tree view @tab 2 @tab @code{show-tree} buffer contents
 @item Navigation @tab 3 @tab @code{goto-parent} and @code{list-children} commands
 @item Chain of thought @tab 9 @tab Ancestor walk, org-list rendering, @code{show} and @code{insert}
-@item Cross-linked chains @tab 5 @tab Cross-link id extraction and @code{show-crosslinked-chains}
+@item Cross-linked chains @tab 6 @tab Cross-link id extraction, @code{show-crosslinked-chains}, and refreshing
 @item Child creation @tab 5 @tab @code{create-child} and linking of a note that is not yet in the database
 @item Duplicate guard @tab 3 @tab Existing parent and child links are left alone
 @item Link repair @tab 5 @tab @code{repair-links} scan, report, confirmation, and both storage modes
