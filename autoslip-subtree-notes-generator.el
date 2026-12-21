@@ -5,8 +5,8 @@
 
 ;; Author: Blaine Mooers
 ;; Assisted-by: Claude
-;; Version: 3.2.2
-;; Package-Requires: ((emacs "27.1") (org-roam "2.0") (autoslip-roam "3.1.0"))
+;; Version: 3.2.3
+;; Package-Requires: ((emacs "28.1") (org-roam "2.0") (autoslip-roam "3.1.0"))
 ;; Keywords: outlines, hypermedia, org-mode, org-roam, zettelkasten, folgezettel
 ;; URL: https://github.com/MooersLab/autoslip-roam
 

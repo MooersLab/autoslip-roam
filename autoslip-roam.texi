@@ -7,7 +7,7 @@
 @c %**end of header
 
 @copying
-This manual is for Autoslip Roam (version 3.2.2).
+This manual is for Autoslip Roam (version 3.2.3).
 
 Copyright @copyright{} 2025--2026 Blaine Mooers.
 
@@ -27,7 +27,7 @@ Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title Autoslip Roam Manual
 @subtitle Automatic Folgezettel Backlink Generation for Org-Roam
-@subtitle Version 3.2.2
+@subtitle Version 3.2.3
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -170,22 +170,22 @@ Lisp entry point for creating a child note from other packages
 
 @itemize @bullet
 @item
-Emacs 27.1 or later
+Emacs 28.1 or later
 @item
 org-roam 2.0 or later
+@item
+transient 0.4.0 or later, for the transient menu and the browser dashboard
 @end itemize
 
 Three files are optional.  Load only the ones that you use.
 
 @table @file
 @item autoslip-roam-nav.el
-The transient menu.  It needs Emacs 28.1 or later and transient 0.4.0 or
-later.  Transient is built into Emacs from version 28.
+The transient menu.
 @item autoslip-roam-html.el
-The browser dashboard.  It has the same requirements as the menu and
-loads the menu file.
+The browser dashboard.  It loads the menu file.
 @item autoslip-subtree-notes-generator.el
-The subtree note generator.  It has the same requirements as the core.
+The subtree note generator.
 @end table
 
 @node From MELPA
@@ -961,8 +961,7 @@ Following links between pairs of files shows one note at a time.  The
 menu shows the chain above the current note, its neighbors, and its
 children at once.
 
-The menu is in the optional file @file{autoslip-roam-nav.el}, which needs
-Emacs 28.1 or later and transient 0.4.0 or later.
+The menu is in the optional file @file{autoslip-roam-nav.el}.
 
 @lisp
 (require 'autoslip-roam-nav)
