@@ -4,7 +4,7 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;; Author: Blaine Mooers
-;; Assisted-by: Claude
+;; Assisted-by: Claude:claude-opus-5-5
 
 ;;; Commentary:
 
