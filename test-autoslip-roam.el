@@ -2018,6 +2018,11 @@ note that is not a root, and the index of indices."
     (should-not (string-match-p
                  "id:id-" (test-autoslip-roam--file-text "1_root.org")))))
 
+(defun test-autoslip-roam--finalize-capture ()
+  "Run `org-capture-after-finalize-hook' as a finished capture does."
+  (let ((org-note-abort nil))
+    (run-hooks 'org-capture-after-finalize-hook)))
+
 (ert-deftest test-new-node-hook-links-the-stored-parent ()
   "The capture hook links the new note to its parent and forgets the parent."
   (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
@@ -2025,6 +2030,7 @@ note that is not a root, and the index of indices."
           (autoslip-roam--pending-child-title "1.2a Leaf"))
       (test-autoslip-roam--at-note "id-1.2a"
         (autoslip-roam--process-new-node))
+      (test-autoslip-roam--finalize-capture)
       (should-not autoslip-roam--pending-parent-node)
       (should-not autoslip-roam--pending-child-title))
     (should (string-match-p
@@ -2034,13 +2040,62 @@ note that is not a root, and the index of indices."
              (regexp-quote "[[id:id-1.2a][1.2a Leaf]]")
              (test-autoslip-roam--file-text "1_2_topic.org")))))
 
+(ert-deftest test-new-node-hook-links-nothing-when-capture-aborted ()
+  "An aborted capture leaves the parent untouched and the hook cleared."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (let ((autoslip-roam--pending-parent-node (org-roam-node-from-id "id-1.2"))
+          (autoslip-roam--pending-child-title "1.2a Leaf"))
+      (test-autoslip-roam--at-note "id-1.2a"
+        (autoslip-roam--process-new-node))
+      (let ((org-note-abort t))
+        (run-hooks 'org-capture-after-finalize-hook)))
+    (should-not (string-match-p
+                 (regexp-quote "[[id:id-1.2]")
+                 (test-autoslip-roam--file-text "1_2a_leaf.org")))
+    (should-not (string-match-p
+                 (regexp-quote "[[id:id-1.2a]")
+                 (test-autoslip-roam--file-text "1_2_topic.org")))
+    ;; The one-time function removed itself.
+    (test-autoslip-roam--finalize-capture)
+    (should-not (string-match-p
+                 (regexp-quote "[[id:id-1.2]")
+                 (test-autoslip-roam--file-text "1_2a_leaf.org")))))
+
+(ert-deftest test-capture-puts-parent-link-below-template-body ()
+  "A captured child gets its parent link below the template body.
+`org-roam-capture-new-node-hook' runs before `org-capture' inserts the
+body of the template, so linking then put the Parent Note heading above
+the body, for example above a :PREAMBLE: drawer."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (let ((org-roam-capture-templates
+           '(("d" "default" plain
+              ":PREAMBLE:\n#+AUTHOR: Someone\n:END:\n\n** Overview\n%?\n\n** Parent Note\n\n** Related Notes\n-\n\n** References\n"
+              :target (file+head "${slug}.org" "#+title: ${title}\n")
+              :unnarrowed t)))
+          (autoslip-roam-backlink-heading "Parent Note")
+          (autoslip-roam-link-storage 'headings))
+      (autoslip-roam-mode 1)
+      (unwind-protect
+          (autoslip-roam-create-child (org-roam-node-from-id "id-1.2")
+                                      "Fresh" "1.2b" t)
+        (autoslip-roam-mode -1))
+      (let* ((file (car (directory-files org-roam-directory t "fresh")))
+             (text (test-autoslip-roam--file-text (file-name-nondirectory file)))
+             (link (string-match (regexp-quote "[[id:id-1.2]") text)))
+        (should link)
+        (should (= 1 (test-autoslip-roam--count "^\\*+ Parent Note" file)))
+        (should (< (string-match ":PREAMBLE:" text) link))
+        (should (< (string-match "^\\*\\* Parent Note" text) link))
+        (should (< link (string-match "^\\*\\* Related Notes" text)))))))
+
 (ert-deftest test-new-node-hook-finds-the-parent-by-address ()
   "Without a stored parent the hook finds the parent by its address."
   (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
     (let ((autoslip-roam--pending-parent-node nil)
           (autoslip-roam--pending-child-title nil))
       (test-autoslip-roam--at-note "id-3.1"
-        (autoslip-roam--process-new-node)))
+        (autoslip-roam--process-new-node))
+      (test-autoslip-roam--finalize-capture))
     (should (string-match-p
              (regexp-quote "[[id:id-3.1][3.1 Sub]]")
              (test-autoslip-roam--file-text "3_other.org")))))

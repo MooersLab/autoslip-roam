@@ -78,6 +78,8 @@
 (require 'org-roam)
 (require 'org-roam-db)
 
+(defvar org-note-abort)
+
 (defgroup autoslip-roam nil
   "Automatic folgezettel backlink generation for org-roam."
   :group 'org-roam
@@ -775,8 +777,8 @@ The current buffer must visit the file of CHILD-NODE."
 
 (defun autoslip-roam--process-new-node ()
   "Process newly created org-roam node for folgezettel backlinks.
-This function is called after a new node is created.
-Creates bidirectional links:
+This function runs in `org-roam-capture-new-node-hook'.  It finds the
+parent and creates the links once the capture is finalized:
 - A link to the parent under \"Parent Note\" in the child
 - A link to the child under \"Child Notes\" in the parent"
   (when-let* ((current-node (autoslip-roam--node-at-point-or-buffer))
@@ -790,11 +792,37 @@ Creates bidirectional links:
                     (string= title autoslip-roam--pending-child-title))
                autoslip-roam--pending-parent-node
              (autoslip-roam--find-parent-node parent-addr))))
+      (autoslip-roam--clear-pending-child)
+      ;; The hook runs before `org-capture' inserts the body of the
+      ;; template, so wait until the capture is finalized.
       (when parent-node
-        (autoslip-roam--link-child-and-parent current-node parent-node)
-        (message "Created bidirectional links between '%s' and parent '%s'"
-                 title (org-roam-node-title parent-node)))
-      (autoslip-roam--clear-pending-child))))
+        (autoslip-roam--link-after-capture current-node parent-node)))))
+
+(defun autoslip-roam--link-new-node (child-node parent-node)
+  "Link CHILD-NODE and PARENT-NODE and report it.
+The current buffer must visit the file of CHILD-NODE."
+  (autoslip-roam--link-child-and-parent child-node parent-node)
+  (message "Created bidirectional links between '%s' and parent '%s'"
+           (org-roam-node-title child-node) (org-roam-node-title parent-node)))
+
+(defun autoslip-roam--link-after-capture (child-node parent-node)
+  "Link CHILD-NODE and PARENT-NODE once the running capture is finalized.
+`org-roam-capture-new-node-hook' runs when the new file holds only the
+head of the capture template, before `org-capture' inserts the body.
+A link inserted then lands above the body, for example above a
+:PREAMBLE: drawer, and misses a Parent Note heading in the body.  So
+add a one-time function to `org-capture-after-finalize-hook' that
+inserts the links when the whole template is in the file.  Nothing is
+linked when the capture is aborted."
+  (let ((file (buffer-file-name (buffer-base-buffer)))
+        (function nil))
+    (setq function
+          (lambda ()
+            (remove-hook 'org-capture-after-finalize-hook function)
+            (when (and file (not org-note-abort) (file-exists-p file))
+              (with-current-buffer (find-file-noselect file)
+                (autoslip-roam--link-new-node child-node parent-node)))))
+    (add-hook 'org-capture-after-finalize-hook function 90)))
 
 (defun autoslip-roam-add-backlink-to-parent ()
   "Manually add a backlink to the parent note based on folgezettel in title.
