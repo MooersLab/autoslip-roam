@@ -1,17 +1,26 @@
 ;;; autoslip-roam-nav.el --- Transient navigation for autoslip-roam -*- lexical-binding: t; -*-
 
-;; Copyright (C) 2026
+;; Copyright (C) 2026 Blaine Mooers
+;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;; Author: Blaine Mooers
-;; Version: 3.2.1
+;; Version: 3.2.2
 ;; Package-Requires: ((emacs "28.1") (org-roam "2.0") (transient "0.4.0") (autoslip-roam "3.1.0"))
-;; Keywords: org-mode, org-roam, zettelkasten, folgezettel
+;; Keywords: outlines, hypermedia, org-mode, org-roam, zettelkasten, folgezettel
 ;; URL: https://github.com/MooersLab/autoslip-roam
 
 ;; This program is free software; you can redistribute it and/or modify
 ;; it under the terms of the GNU General Public License as published by
 ;; the Free Software Foundation, either version 3 of the License, or
 ;; (at your option) any later version.
+;;
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
 

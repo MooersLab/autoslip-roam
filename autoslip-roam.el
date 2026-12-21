@@ -1,12 +1,26 @@
 ;;; autoslip-roam.el --- Automatic folgezettel backlink generation for org-roam -*- lexical-binding: t; -*-
 
-;; Copyright (C) 2025
+;; Copyright (C) 2025-2026 Blaine Mooers
+;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;; Author: Blaine Mooers
-;; Version: 3.2.1
+;; Version: 3.2.2
 ;; Package-Requires: ((emacs "27.1") (org-roam "2.0"))
-;; Keywords: org-mode, org-roam, zettelkasten, folgezettel
+;; Keywords: outlines, hypermedia, org-mode, org-roam, zettelkasten, folgezettel
 ;; URL: https://github.com/MooersLab/autoslip-roam
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+;;
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
 
@@ -202,8 +216,9 @@ note whose title carries this address, for example
   :group 'autoslip-roam)
 
 (defvar autoslip-roam--pending-parent-node nil
-  "Stores the parent node when creating a child note via
-`autoslip-roam-create-child' or `autoslip-roam-insert-next-child'.
+  "The parent node of the child note that is being created.
+Set by `autoslip-roam-create-child', which also serves
+`autoslip-roam-insert-next-child'.
 This ensures the parent information is available when the capture hook fires.")
 
 (defvar autoslip-roam--pending-child-title nil
@@ -956,6 +971,15 @@ Return the number of links added."
       (special-mode))
     buffer))
 
+(defun autoslip-roam--count-missing-links (missing)
+  "Return the number of links in MISSING.
+See `autoslip-roam--find-missing-links' for its form.  A note can lack
+the link to its parent, the link from its parent, or both."
+  (apply #'+ (mapcar (lambda (item)
+                       (+ (if (plist-get item :backlink) 1 0)
+                          (if (plist-get item :forward) 1 0)))
+                     missing)))
+
 ;;;###autoload
 (defun autoslip-roam-repair-links (&optional report-only no-confirm)
   "Find and add the parent and child links that are missing in the vault.
@@ -973,10 +997,7 @@ REPORT-ONLY."
   (interactive "P")
   (autoslip-roam--maybe-sync-db)
   (let* ((missing (autoslip-roam--find-missing-links))
-         (links (apply #'+ (mapcar (lambda (item)
-                                     (+ (if (plist-get item :backlink) 1 0)
-                                        (if (plist-get item :forward) 1 0)))
-                                   missing))))
+         (links (autoslip-roam--count-missing-links missing)))
     (cond
      ((null missing)
       (message "No missing parent or child links were found.")
@@ -1031,6 +1052,40 @@ the title of the index note.  Nothing is changed when the link is there."
         (org-roam-db-update-file file))
       t)))
 
+(defun autoslip-roam--link-all-roots-to-index (index)
+  "Link every root note in the vault to the node INDEX.
+Return the number of links added."
+  (let ((roots (seq-filter
+                (lambda (node)
+                  (and (autoslip-roam--root-title-p (org-roam-node-title node))
+                       (org-roam-node-file node)
+                       (file-readable-p (org-roam-node-file node))))
+                (org-roam-node-list)))
+        (added 0))
+    (dolist (root roots)
+      (when (autoslip-roam--add-index-backlink root index)
+        (setq added (1+ added))))
+    (message "Added the link to \"%s\" in %d of %d root notes."
+             (org-roam-node-title index) added (length roots))
+    added))
+
+(defun autoslip-roam--link-root-at-point-to-index (index)
+  "Link the root note at point to the node INDEX.
+Return the number of links added, which is 0 when the link is there."
+  (let* ((node (org-roam-node-at-point))
+         (title (and node (org-roam-node-title node))))
+    (cond
+     ((not (autoslip-roam--root-title-p title))
+      (user-error "This note is not a root note: %s"
+                  (or title "(no org-roam note at point)")))
+     ((autoslip-roam--add-index-backlink node index)
+      (message "Added the link to \"%s\"." (org-roam-node-title index))
+      1)
+     (t
+      (message "The link to \"%s\" is already there."
+               (org-roam-node-title index))
+      0))))
+
 ;;;###autoload
 (defun autoslip-roam-add-backlink-from-root-to-00-index (&optional all-roots)
   "Link the current root note back to the index of indices.
@@ -1051,31 +1106,8 @@ Return the number of links added."
                   autoslip-roam-index-address
                   "See `autoslip-roam-index-address'"))
     (if all-roots
-        (let ((added 0)
-              (roots 0))
-          (dolist (node (org-roam-node-list))
-            (when (and (autoslip-roam--root-title-p (org-roam-node-title node))
-                       (org-roam-node-file node)
-                       (file-readable-p (org-roam-node-file node)))
-              (setq roots (1+ roots))
-              (when (autoslip-roam--add-index-backlink node index)
-                (setq added (1+ added)))))
-          (message "Added the link to \"%s\" in %d of %d root notes."
-                   (org-roam-node-title index) added roots)
-          added)
-      (let* ((node (org-roam-node-at-point))
-             (title (and node (org-roam-node-title node))))
-        (cond
-         ((not (autoslip-roam--root-title-p title))
-          (user-error "This note is not a root note: %s"
-                      (or title "(no org-roam note at point)")))
-         ((autoslip-roam--add-index-backlink node index)
-          (message "Added the link to \"%s\"." (org-roam-node-title index))
-          1)
-         (t
-          (message "The link to \"%s\" is already there."
-                   (org-roam-node-title index))
-          0))))))
+        (autoslip-roam--link-all-roots-to-index index)
+      (autoslip-roam--link-root-at-point-to-index index))))
 
 ;;; ============================================================================
 ;;; Validating addresses
@@ -1111,62 +1143,6 @@ Returns nil if valid, or an error message string if invalid."
                 (mapconcat #'char-to-string
                            (seq-uniq (append unsafe invalid))
                            ", "))))))
-
-(defun autoslip-roam--validate-alternation-pattern (address)
-  "Check that number and letter segments alternate in ADDRESS.
-After the initial number and optional .number, the pattern must alternate:
-- Letter segments must follow number segments
-- Number segments must follow letter segments
-Extended alphabet sequences like \"aa\", \"ab\", and \"aaa\" are valid as
-single letter segments.
-Returns nil if valid, or an error message string if invalid."
-  ;; NOTE: each segment below is a maximal run of letters or of digits, so
-  ;; two neighbors never have the same type.  This check therefore accepts
-  ;; every address; malformed ones are caught by the other validators.
-  (when (and address (stringp address))
-    ;; First, extract the part after the root (e.g., from "1.2abc3d" get "abc3d")
-    (when (string-match "^[0-9]+\\(?:\\.[0-9]+\\)?\\(.*\\)$" address)
-      (let ((suffix (match-string 1 address)))
-        (when (> (length suffix) 0)
-          ;; Parse the suffix into segments of contiguous letters or numbers
-          (let ((segments '())
-                (pos 0)
-                (len (length suffix)))
-            (while (< pos len)
-              (cond
-               ;; Letter sequence (including extended like aa, ab, aaa)
-               ((string-match "\\`[a-z]+" (substring suffix pos))
-                (let ((match (match-string 0 (substring suffix pos))))
-                  (push (cons 'letters match) segments)
-                  (setq pos (+ pos (length match)))))
-               ;; Number sequence
-               ((string-match "\\`[0-9]+" (substring suffix pos))
-                (let ((match (match-string 0 (substring suffix pos))))
-                  (push (cons 'numbers match) segments)
-                  (setq pos (+ pos (length match)))))
-               ;; Unexpected character (shouldn't happen if other validations pass)
-               (t (setq pos len))))
-
-            ;; Check alternation: letter segments and number segments should alternate
-            ;; Valid: letters -> numbers -> letters -> numbers ...
-            ;; Invalid: letters -> letters or numbers -> numbers
-            (setq segments (reverse segments))
-            (let ((prev-type nil)
-                  (error-msg nil))
-              (dolist (seg segments)
-                (let ((seg-type (car seg))
-                      (seg-value (cdr seg)))
-                  (when (and prev-type (eq prev-type seg-type))
-                    (setq error-msg
-                          (if (eq seg-type 'numbers)
-                              (format "Invalid address '%s': Number segment '%s' cannot directly follow another number segment. Use a letter between numeric segments (e.g., '1.2a3' not '1.23' for a child of '1.2')."
-                                      address seg-value)
-                            ;; This case shouldn't happen with proper parsing since
-                            ;; consecutive letters are grouped together
-                            (format "Invalid address '%s': Consecutive letter segments detected. This is an internal error."
-                                    address))))
-                  (setq prev-type seg-type)))
-              error-msg)))))))
 
 (defun autoslip-roam--digit-p (char)
   "Return non-nil if CHAR is a digit."
@@ -1206,7 +1182,6 @@ Use `autoslip-roam-validate-address-full' for detailed error messages."
        (stringp address)
        (not (autoslip-roam--validate-no-invalid-characters address))
        (not (autoslip-roam--validate-no-multiple-periods address))
-       (not (autoslip-roam--validate-alternation-pattern address))
        (string-match-p "^[0-9]+\\(?:\\.[0-9]+\\)?\\(?:[a-z]+[0-9]*\\)*$" address)))
 
 (defun autoslip-roam-validate-address-full (address)
@@ -1218,7 +1193,6 @@ Returns nil if valid, or a list of error message strings if invalid."
           (list
            (autoslip-roam--validate-no-invalid-characters address)
            (autoslip-roam--validate-no-multiple-periods address)
-           (autoslip-roam--validate-alternation-pattern address)
            (unless (string-match-p "^[0-9]" address)
              (format "Invalid address '%s': Must start with a number."
                      address))))))
@@ -1347,6 +1321,18 @@ valid child address or is already in use."
                   address (org-roam-node-title existing)))
     address))
 
+(defun autoslip-roam--find-created-child (node address)
+  "Return the org-roam node of a child that was just captured, or nil.
+NODE is the node that was passed to the capture, and ADDRESS is the
+address of the child.  The database may not know the new file yet, for
+example when `org-roam-db-autosync-mode' is off.  Sync once if needed."
+  (let* ((id (org-roam-node-id node))
+         (find-by-id (lambda () (and id (org-roam-node-from-id id)))))
+    (or (funcall find-by-id)
+        (progn (org-roam-db-sync)
+               (or (funcall find-by-id)
+                   (autoslip-roam--index-exists-p address))))))
+
 (defun autoslip-roam-create-child (parent-node title &optional address immediate templates)
   "Create a child note of PARENT-NODE with TITLE and link the two notes.
 This is the non-interactive core of `autoslip-roam-insert-next-child'.
@@ -1388,13 +1374,7 @@ is still open."
        (autoslip-roam--clear-pending-child)
        (signal (car err) (cdr err))))
     (when immediate
-      ;; The database may not know the new file yet, for example
-      ;; when `org-roam-db-autosync-mode' is off.  Sync once if needed.
-      (let ((id (org-roam-node-id node)))
-        (or (and id (org-roam-node-from-id id))
-            (progn (org-roam-db-sync)
-                   (or (and id (org-roam-node-from-id id))
-                       (autoslip-roam--index-exists-p address))))))))
+      (autoslip-roam--find-created-child node address))))
 
 (defun autoslip-roam-insert-next-child ()
   "Interactively create a new child note with suggested folgezettel.

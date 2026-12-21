@@ -1,5 +1,5 @@
 # Autoslip-Roam
-![Version](https://img.shields.io/static/v1?label=autoslip-roam&message=3.2.1&color=brightcolor)
+![Version](https://img.shields.io/static/v1?label=autoslip-roam&message=3.2.2&color=brightcolor)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Emacs](https://img.shields.io/badge/Emacs-27.1+-blueviolet.svg)](https://www.gnu.org/software/emacs/)
 [![org-roam](https://img.shields.io/badge/org--roam-2.0+-green.svg)](https://www.orgroam.com/)
@@ -92,6 +92,8 @@ You can expand this list as your interests evolve.
 - [Troubleshooting](#troubleshooting)
 - [Contributing](#contributing)
 - [License](#license)
+- [Related packages](#related-packages)
+- [Update history](#update-history)
 
 ## Overview
 
@@ -471,6 +473,10 @@ point in the current note as an indented org bullet list, each item a
 link to the corresponding org-roam node. The heading text above the list
 comes from `autoslip-roam-chain-heading` (set to nil for no heading).
 
+The animation shows the chain of a note four levels deep and its insertion into the note.
+
+![Animation: the chain of thought of a note is shown and inserted into the note](images/autoslip-roam-chain-of-thought.gif)
+
 ### Cross-linked Chains of Thought
 
 `autoslip-roam-show-crosslinked-chains` is for the moment when you
@@ -506,6 +512,10 @@ other kind of child. In that case the numbers and letters below the moved
 note are exchanged, and every note keeps its position: `1` and `a` are both
 the first child. For example, when `1.2` moves to the root `4.`, its child
 `1.2a` becomes `4.1` and its grandchild `1.2a3` becomes `4.1c`.
+
+The animation moves `1.2` and its four descendants to `2.3`. The tree view shows the branch before and after the move.
+
+![Animation: a branch of five notes moves from 1.2 to 2.3](images/autoslip-roam-reparent-subtree.gif)
 
 ### Suggested Key Bindings
 
@@ -821,7 +831,7 @@ Only the root note is changed.
 
 ## Testing
 
-The package includes 188 tests: 150 for the core, 16 for the transient menu, 8 for the browser dashboard, and 14 for the subtree note generator.
+The package includes 210 tests: 163 for the core, 22 for the transient menu, 8 for the browser dashboard, and 17 for the subtree note generator.
 
 ### Running Tests from Command Line
 
@@ -847,11 +857,11 @@ make test-nav
 # Run the tests of the browser dashboard
 make test-html
 
-# Run the tests of the subtree note generator (no make target yet).
-# Replace the second -L with the directories of org-roam and its dependencies.
-emacs --batch --no-init-file -L . -L ~/.emacs.d/straight/build/org-roam \
-  -l ert -l test-autoslip-subtree-notes-generator.el \
-  -f ert-run-tests-batch-and-exit
+# Run the tests of the subtree note generator
+make test-generator
+
+# Run the tests of the core only
+make test-core
 ```
 
 The Makefile looks for org-roam and its dependencies in a straight.el build directory first and in the package.el directories second.
@@ -860,6 +870,20 @@ Set `STRAIGHT_BUILD_DIR` when your directory differs from the default:
 ```bash
 make test STRAIGHT_BUILD_DIR=~/.emacs.d/straight/build
 ```
+
+### Other Checks
+
+`make check` runs the first five of these checks. Run it before you open a pull request.
+
+| Target | What it does |
+|--------|--------------|
+| `make lint` | Runs checkdoc, and package-lint when it is installed |
+| `make format-check` | Reports wrong indentation and trailing white space. `make format` repairs them |
+| `make compile-all` | Byte-compiles all files. Emacs Lisp has no separate type checker, and the byte compiler finds unknown functions and variables and wrong numbers of arguments. A warning in a package file is an error |
+| `make check-spelling` | Checks the documentation and the comments. Needs aspell. Words of the field are listed in `dev/spelling-words.txt` |
+| `make test` | Runs all tests |
+| `make check-links` | Checks the links in the README and the manual. Needs Python and a network connection |
+| `make coverage` | Lists the functions that no test calls |
 
 ### Running Tests in Emacs
 
@@ -904,13 +928,14 @@ M-x ert RET ^test-parse RET
 | Duplicate guard | 3 | Existing parent and child links are left alone |
 | Link repair | 5 | `repair-links` scan, report, confirmation, and both storage modes |
 | Index backlink | 5 | `add-backlink-from-root-to-00-index` and root titles |
-| Transient menu | 16 | Roots, orphans, keys, paging, and drawing of every screen (`make test-nav`) |
+| Commands at work | 13 | Commands, hooks, and buffers in a real vault |
+| Transient menu | 22 | Roots, orphans, keys, paging, moving, and drawing of every screen (`make test-nav`) |
 | Browser dashboard | 8 | Page structure, escaping, links, and export (`make test-html`) |
-| Subtree note generator | 14 | Outline reading from the note, a file, and the clipboard; kinds, templates, links, repeated runs, and error cases |
+| Subtree note generator | 17 | Outline reading from the note, a file, and the clipboard; kinds, templates, links, repeated runs, the preview, and error cases (`make test-generator`) |
 
 ## Info Documentation
 
-The package includes a comprehensive Info manual accessible within Emacs.
+The package includes an Info manual that you can read inside Emacs. It covers every command and option, the menu, the dashboard, the subtree note generator, and the functions for Lisp programs. It has indexes of concepts, commands, options, and keys.
 
 ### Building the Info File
 
@@ -1008,22 +1033,35 @@ git clone https://github.com/MooersLab/autoslip-roam.git
 cd autoslip-roam
 make check-deps  # Verify dependencies
 make test        # Run test suite
-make check       # Run all quality checks
+make check       # Run all checks that need no network
 ```
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0 - see the [LICENSE](LICENSE) file for details.
+The code is licensed under the GNU General Public License, version 3 or later. See the [LICENSE](LICENSE) file for details.
+
+The images in the [images](images) directory are licensed under the Creative Commons Attribution 4.0 International License (CC BY 4.0). See the [images/LICENSE](images/LICENSE) file for details.
 
 ## Acknowledgments
 
 - Inspiration from the annual Emacsconf and various Emacs Meetup groups, especially the Austin Emacs Meetup and the Berlin Emacs Meetup.
 
-## Related projects
+## Related packages
 
-- [bidirectional-folgezettel for Obsidian](https://github.com/MooersLab/bidirectional-folgezettel)
-- [autoslip-howm for the venerable HOWM knowledge and time management package in Emacs](https://github.com/MooersLab/autoslip-howm)
+These Emacs Lisp packages come from the same lab. The first two share the folgezettel addresses of autoslip-roam.
 
+| Package | What it does |
+|:--------|:-------------|
+| [autoslip-noter](https://github.com/MooersLab/autoslip-noter) | Connects org-noter to an autoslip-roam zettelkasten. Each PDF file that you annotate gets one folgezettel note, filed under a parent of your choice |
+| [autoslip-howm](https://github.com/MooersLab/autoslip-howm) | Brings folgezettel addresses and automatic links to HOWM, the venerable knowledge and time management package |
+| [org-projects](https://github.com/MooersLab/org-projects) | Manages to-do items in the log files of writing projects |
+| [org-todo-letter-number-priorities](https://github.com/MooersLab/org-todo-letter-number-priorities) | Gives to-do items nested priorities of a letter and a number |
+| [howm-todo](https://github.com/MooersLab/howm-todo-el) | Gives to-do items priorities that both Org mode and HOWM read |
+| [org-weekly-schedule](https://github.com/MooersLab/org-weekly-schedule) | Builds tables of time blocks for a week |
+| [writing-schedule](https://github.com/MooersLab/writing-schedule) | Turns a weekly table of writing blocks into agenda and calendar events |
+| [list-manager](https://github.com/MooersLab/list-manager-el) | Converts lists between the formats of Org mode and LaTeX |
+
+For Obsidian, there is the plugin [bidirectional-folgezettel-obsidian](https://github.com/MooersLab/bidirectional-folgezettel-obsidian).
 
 ## Status
 
@@ -1031,8 +1069,9 @@ The package is actively maintained and used in the author's daily workflow.
 Core features (automatic bidirectional linking, validation, child-address
 suggestion, cross-reference links, navigation, tree view, chain of thought,
 cross-linked chains of thought, reparenting, and the quiet property-drawer
-storage mode) are covered by 150 ERT tests that run under `make test`.
-The optional files add 38 tests of their own, for a total of 188.
+storage mode) are covered by 163 ERT tests.
+The optional files add 47 tests of their own, for a total of 210.
+All of them run under `make test`.
 Feedback and patches are welcome via the issue tracker.
 
 ## Additional considerations for existing org-roam users
@@ -1062,6 +1101,7 @@ I added a LaTeX preamble drawer to my note template to provide a compact format 
 
 | Version | Changes | Date |
 |:--------|:--------|:-----|
+| 3.2.2 | Split the remaining long functions and removed duplicate code. The commands and options are unchanged. Added 22 tests, for a total of 210, so that a test calls every function. `make test` now runs the tests of all files, and `make install` installs the optional files too. Added make targets for formatting, spelling, links, and coverage, and extended `make lint` to all files. Extended the Info manual with the generator commands, the functions for Lisp programs, a node for each section, and indexes of options and keys. Added GPL notices to all Emacs Lisp files and a Creative Commons license (CC BY 4.0) for the images. Added GIFs of the chain of thought and of moving a branch. Collected the related packages in one section and repaired the link to the Obsidian plugin. | 2026-12-20 |
 | 3.2.1 | Refactored the code for readability without changing the commands or options, and added four animated GIFs to the README.md. Fixed six bugs. (1) Notes moved with `reparent` or `reparent-subtree` no longer vanish from the tree and the menu after a database sync. (2) The child suggested after `z` and `aa` is `ab` instead of `aa` again. (3) Moving a subtree between a root and a nested address gives its descendants valid addresses: numbers and letters are exchanged where needed, so moving `1.2` to `4.` turns `1.2a3` into `4.1c`. (4) The `g` key in the cross-linked chains buffer refreshes that buffer instead of opening the plain chain. (5) The `Child Notes` links to moved notes show the new addresses. (6) Moving a root note also renames its file. Expanded the test suite to 188 tests. | 2026-12-19 |
 | 3.2.0 | Added the subtree note generator (`autoslip-subtree-notes-generator.el`) as an optional file. It writes one linked note for each addressed headline of an outline that sits in the parent note, in a file, or in the clipboard. Fixed `autoslip-roam-regex`, which matched an address with more than one period such as `1.2.3`. Such a title is now treated as a title without an address. Expanded the test suite to 160 tests. | 2026-11-26 |
 | 3.1.0 | Added the transient navigation menu (`autoslip-roam-nav`) and the browser dashboard (`autoslip-roam-html-open`) as optional files. Added `autoslip-roam-repair-links`, `autoslip-roam-add-backlink-from-root-to-00-index`, and the Lisp entry point `autoslip-roam-create-child`. Existing parent and child links are no longer duplicated. Fixed automatic linking of a new note, which did nothing because the note was not yet in the org-roam database when the capture hook ran. The Makefile finds dependencies installed with straight.el. Expanded the test suite to 145 tests. | 2026-11-25 |
@@ -1070,11 +1110,6 @@ I added a LaTeX preamble drawer to my note template to provide a compact format 
 | 2.5.0 | Added `show-chain-of-thought`, `insert-chain-of-thought`, and `show-crosslinked-chains` commands. Expanded the test suite to 100 tests. | 2026-04-23 |
 | 2.4.0 | Added `goto-parent`, `list-children`, `show-tree`, `reparent`, and `reparent-subtree` commands. Added a quiet property-drawer link-storage mode. Expanded the test suite to 86 tests. | 2026-04-22 |
 | 0.1 | Initial commit. Extensive edits of the README.md. | 2026-01-31 |
-
-## Related repositories
-
-- [autoslip-noter](https://github.com/MooersLab/autoslip-noter) connects org-noter to an autoslip-roam zettelkasten. Each PDF file that you annotate gets one folgezettel note, filed under a parent of your choice.
-
 
 ## Funding
 - NIH: R01 CA242845, R01 AI088011
