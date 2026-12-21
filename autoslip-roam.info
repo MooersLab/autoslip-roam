@@ -1373,9 +1373,11 @@ File: autoslip-roam.info,  Node: Running Tests,  Next: Other Checks,  Up: Testin
      make test-specific TEST=test-parse-address-single-number
 
    The Makefile looks for org-roam and its dependencies in a straight.el
-build directory first and in the package.el directories second.  Set
-‘STRAIGHT_BUILD_DIR’ when your directory differs from the default, and
-‘EMACS’ to choose the Emacs that runs the tests.
+build directory first and in the package.el directories second.  It
+loads their source files, so the tests also run when another version of
+Emacs compiled them.  Set ‘STRAIGHT_BUILD_DIR’ when your directory
+differs from the default, and ‘EMACS’ to choose the Emacs that runs the
+tests.
 
 12.1.2 From Within Emacs
 ------------------------
@@ -1895,21 +1897,21 @@ Node: Use from Lisp46655
 Node: Repairing Links47239
 Node: Testing48867
 Node: Running Tests49306
-Node: Other Checks50357
-Node: Test Categories51464
-Node: Test File Structure54681
-Node: Troubleshooting55067
-Node: Parent Note Not Found55337
-Node: Links Not Appearing in Backlinks Buffer55770
-Node: Invalid Address Errors56106
-Node: Mode Not Working56625
-Node: Related Packages56965
-Node: License58398
-Node: Index58903
-Node: Concept Index59096
-Node: Command and Function Index62895
-Node: Option Index67934
-Node: Key Index70812
+Node: Other Checks50454
+Node: Test Categories51561
+Node: Test File Structure54778
+Node: Troubleshooting55164
+Node: Parent Note Not Found55434
+Node: Links Not Appearing in Backlinks Buffer55867
+Node: Invalid Address Errors56203
+Node: Mode Not Working56722
+Node: Related Packages57062
+Node: License58495
+Node: Index59000
+Node: Concept Index59193
+Node: Command and Function Index62992
+Node: Option Index68031
+Node: Key Index70909
 
 End Tag Table
 

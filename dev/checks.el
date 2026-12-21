@@ -4,6 +4,7 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;; Author: Blaine Mooers
+;; Assisted-by: Claude
 
 ;;; Commentary:
 
@@ -52,6 +53,9 @@
   "Check the documentation strings of the current buffer, which visits FILE."
   (let ((checkdoc-autofix-flag 'never)
         (checkdoc-spellcheck-documentation-flag nil)
+        ;; Older versions of Emacs take any verb form, such as "holds" in
+        ;; a later sentence, for a mistake.
+        (checkdoc-verb-check-experimental-flag nil)
         (checkdoc-create-error-function
          (lambda (text start _end &optional _unfixable)
            (autoslip-checks--report

@@ -865,6 +865,7 @@ make test-core
 ```
 
 The Makefile looks for org-roam and its dependencies in a straight.el build directory first and in the package.el directories second.
+It loads their source files, so the tests also run when another version of Emacs compiled them.
 Set `STRAIGHT_BUILD_DIR` when your directory differs from the default:
 
 ```bash
