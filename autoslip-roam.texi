@@ -7,9 +7,9 @@
 @c %**end of header
 
 @copying
-This manual is for Autoslip Roam (version 3.2.1).
+This manual is for Autoslip Roam (version 3.2.2).
 
-Copyright @copyright{} 2025 Blaine Mooers.
+Copyright @copyright{} 2025--2026 Blaine Mooers.
 
 @quotation
 Permission is granted to copy, distribute and/or modify this document
@@ -27,7 +27,7 @@ Invariant Sections, no Front-Cover Texts, and no Back-Cover Texts.
 @titlepage
 @title Autoslip Roam Manual
 @subtitle Automatic Folgezettel Backlink Generation for Org-Roam
-@subtitle Version 3.2.1
+@subtitle Version 3.2.2
 @author Blaine Mooers
 @page
 @vskip 0pt plus 1filll
@@ -59,9 +59,11 @@ automatic bidirectional link generation for org-roam notes using folgezettel
 * Browser Dashboard::           The hierarchy as one HTML page.
 * Subtree Note Generator::      Notes from an outline of headlines.
 * Repairing Links::             Adding links that are missing.
-* Testing::                     Running the test suite.
+* Testing::                     Running the test suite and the other checks.
 * Troubleshooting::             Common issues and solutions.
-* Index::                       Concept and function index.
+* Related Packages::            Other Emacs packages from the same lab.
+* License::                     Terms for the code, the images, and this manual.
+* Index::                       Concepts, commands, options, and keys.
 @end menu
 
 @c ============================================================================
@@ -77,6 +79,12 @@ folgezettel (follow-up slip) system to org-roam.  The package automatically
 manages bidirectional links between parent and child notes based on their
 folgezettel addresses.
 
+@menu
+* What is a Folgezettel::
+* Features::
+@end menu
+
+@node What is a Folgezettel
 @section What is a Folgezettel?
 
 A folgezettel is a sequential numbering system used in the Zettelkasten
@@ -96,6 +104,7 @@ a hierarchy of ideas.  For example:
 
 Legacy titles without the trailing period on the root (e.g., @code{1 Crystallography}) are still recognized and treated as equivalent to the canonical @code{1.} form.
 
+@node Features
 @section Features
 
 @itemize @bullet
@@ -147,6 +156,16 @@ Lisp entry point for creating a child note from other packages
 @node Installation
 @chapter Installation
 
+@menu
+* Requirements::
+* From MELPA::
+* Manual Installation::
+* Installation with use-package::
+* Upgrading from Version 2::
+* Installing the Info Manual::
+@end menu
+
+@node Requirements
 @section Requirements
 
 @itemize @bullet
@@ -156,6 +175,20 @@ Emacs 27.1 or later
 org-roam 2.0 or later
 @end itemize
 
+Three files are optional.  Load only the ones that you use.
+
+@table @file
+@item autoslip-roam-nav.el
+The transient menu.  It needs Emacs 28.1 or later and transient 0.4.0 or
+later.  Transient is built into Emacs from version 28.
+@item autoslip-roam-html.el
+The browser dashboard.  It has the same requirements as the menu and
+loads the menu file.
+@item autoslip-subtree-notes-generator.el
+The subtree note generator.  It has the same requirements as the core.
+@end table
+
+@node From MELPA
 @section From MELPA
 
 @findex package-install
@@ -165,6 +198,7 @@ Once the package is available on MELPA:
 M-x package-install RET autoslip-roam RET
 @end example
 
+@node Manual Installation
 @section Manual Installation
 
 @enumerate
@@ -188,19 +222,58 @@ Enable the mode:
 @end lisp
 @end enumerate
 
+Instead of the second step, @command{make install-user} copies the
+compiled files and this manual to your Emacs directory without
+@command{sudo}.  @command{make install} copies them to
+@file{/usr/local/share}.
+
+@node Installation with use-package
+@section Installation with use-package
+
+@cindex use-package
+@lisp
+(use-package autoslip-roam
+  :after org-roam
+  :config
+  (autoslip-roam-mode 1))
+@end lisp
+
+@node Upgrading from Version 2
+@section Upgrading from Version 2
+
+@cindex upgrading
+Before version 3.0.0 the package was named @code{folgezettel-org-roam}.
+Every public symbol, file, buffer name, and customization group was
+renamed.  Change the @code{require} form, your customizations, and your
+key bindings to the prefix @code{autoslip-roam}.  Your notes need no
+change.
+
+@node Installing the Info Manual
 @section Installing the Info Manual
 
-To install the Info manual for access within Emacs:
+To install the Info manual without @command{sudo}:
 
 @example
-make info
+make install-info-user
+@end example
+
+@noindent
+Then add its directory to your init file:
+
+@lisp
+(add-to-list 'Info-additional-directory-list "~/.emacs.d/info")
+@end lisp
+
+To install it for all users of the computer:
+
+@example
 sudo make install-info
 @end example
 
 Or manually:
 
 @example
-makeinfo autoslip-roam.texi
+makeinfo --no-split autoslip-roam.texi
 sudo cp autoslip-roam.info /usr/local/share/info/
 sudo install-info /usr/local/share/info/autoslip-roam.info \
     /usr/local/share/info/dir
@@ -212,6 +285,12 @@ Then access via @kbd{C-h i d m Autoslip Roam RET}.
 @node Quick Start
 @chapter Quick Start
 
+@menu
+* Basic Setup::
+* Creating Your First Notes::
+@end menu
+
+@node Basic Setup
 @section Basic Setup
 
 Add to your @file{init.el}:
@@ -221,6 +300,7 @@ Add to your @file{init.el}:
 (autoslip-roam-mode 1)
 @end lisp
 
+@node Creating Your First Notes
 @section Creating Your First Notes
 
 @enumerate
@@ -257,6 +337,14 @@ Parent note has ``Child Notes'' section with link to child
 @cindex address format
 @cindex hierarchy
 
+@menu
+* Address Structure::
+* Alternation Rules::
+* Parent-Child Relationships::
+* Valid vs Invalid Addresses::
+@end menu
+
+@node Address Structure
 @section Address Structure
 
 Folgezettel addresses follow a strict hierarchical pattern:
@@ -274,6 +362,7 @@ Extended letter branches (after z comes aa)
 Numeric continuations of letter branches
 @end table
 
+@node Alternation Rules
 @section Alternation Rules
 
 The address system follows strict alternation:
@@ -289,6 +378,7 @@ Letter-ending nodes can only have number children (@code{1.1a} @result{} @code{1
 The pattern continues alternating
 @end enumerate
 
+@node Parent-Child Relationships
 @section Parent-Child Relationships
 
 @multitable @columnfractions .3 .3 .4
@@ -300,6 +390,7 @@ The pattern continues alternating
 @item @code{1.2a3b} @tab @code{1.2a3} @tab Remove trailing letters
 @end multitable
 
+@node Valid vs Invalid Addresses
 @section Valid vs Invalid Addresses
 
 @subsection Valid Examples
@@ -323,6 +414,15 @@ The pattern continues alternating
 @node Usage
 @chapter Usage
 
+@menu
+* Automatic Link Creation::
+* Creating Child Notes::
+* Manual Link Addition::
+* Creating Child Notes from Lisp::
+* Cross-Reference Links::
+@end menu
+
+@node Automatic Link Creation
 @section Automatic Link Creation
 
 @cindex automatic linking
@@ -338,6 +438,7 @@ Inserts a backlink under @samp{** Parent Note} in the new note
 Inserts a forward link under @samp{** Child Notes} in the parent
 @end enumerate
 
+@node Creating Child Notes
 @section Creating Child Notes
 
 @findex autoslip-roam-insert-next-child
@@ -359,6 +460,7 @@ Prompts for a title
 Creates the note with proper bidirectional links
 @end enumerate
 
+@node Manual Link Addition
 @section Manual Link Addition
 
 @findex autoslip-roam-add-backlink-to-parent
@@ -371,6 +473,7 @@ M-x autoslip-roam-add-backlink-to-parent
 A link that is already there is left alone, so the command is safe to
 run twice.  To repair the whole vault in one step, @pxref{Repairing Links}.
 
+@node Creating Child Notes from Lisp
 @section Creating Child Notes from Lisp
 
 @findex autoslip-roam-create-child
@@ -395,9 +498,40 @@ when @var{address} is not a valid child of the parent, or when
 @var{address} is already in use.
 @end defun
 
-The companion package autoslip-noter uses this function to file org-noter
-notes on PDF files in the zettelkasten.
+Most of these functions check or suggest addresses.  The first one
+also reads the notes, because it looks for the addresses that are in use.
 
+@defun autoslip-roam-suggest-next-child parent-address
+Return a list that holds the next free child address of
+@var{parent-address}, or @code{nil} when the address is not valid.
+@end defun
+
+@defun autoslip-roam-validate-address address
+Return non-@code{nil} when @var{address} is a valid folgezettel address,
+and @code{nil} otherwise.
+@end defun
+
+@defun autoslip-roam-validate-address-full address
+Return @code{nil} when @var{address} has only allowed characters, one
+period at most, and a number at the start.  Otherwise return a list of
+error messages.
+@end defun
+
+@defun autoslip-roam-validate-new-child parent-address child-address
+Return @code{nil} when @var{child-address} is a valid child of
+@var{parent-address}, and a list of error messages otherwise.
+@end defun
+
+@defun autoslip-roam-html-render
+Return the browser dashboard as a string of HTML.  The lookup tables of
+the navigation menu must have been built.  To write the page to a file,
+call @code{autoslip-roam-html-export} instead, which builds them.
+@end defun
+
+The companion package autoslip-noter uses @code{autoslip-roam-create-child} to
+file org-noter notes on PDF files in the zettelkasten.
+
+@node Cross-Reference Links
 @section Cross-Reference Links
 
 @cindex cross-references
@@ -421,6 +555,20 @@ All customization options are in the @code{autoslip-roam} group:
 M-x customize-group RET autoslip-roam RET
 @end example
 
+@menu
+* Link Descriptions::
+* Headings::
+* Behavior::
+* Navigation Menu Options::
+* Browser Dashboard Options::
+* Address Pattern::
+* Link Storage::
+* Reparenting::
+* Chain of Thought::
+* Example Configuration::
+@end menu
+
+@node Link Descriptions
 @section Link Descriptions
 
 @defopt autoslip-roam-parent-link-description
@@ -431,6 +579,7 @@ Description text for parent links.  Default: @code{"Parent note"}.
 Description for child links.  If @code{nil} (default), uses the child's title.
 @end defopt
 
+@node Headings
 @section Headings
 
 @defopt autoslip-roam-backlink-heading
@@ -446,6 +595,7 @@ Heading for child links in parent notes.  Default: @code{"Child Notes"}.
 Heading for cross-reference links.  Default: @code{"Cross References"}.
 @end defopt
 
+@node Behavior
 @section Behavior
 
 @defopt autoslip-roam-auto-crosslink
@@ -464,6 +614,7 @@ Default: @code{"00.0"}.  Used by
 @code{autoslip-roam-add-backlink-from-root-to-00-index}.
 @end defopt
 
+@node Navigation Menu Options
 @section Navigation Menu Options
 
 These options are defined in @file{autoslip-roam-nav.el}.
@@ -478,6 +629,7 @@ Maximum number of characters shown of a note title in the menu.
 Default: @code{70}.
 @end defopt
 
+@node Browser Dashboard Options
 @section Browser Dashboard Options
 
 These options are defined in @file{autoslip-roam-html.el}.
@@ -499,6 +651,15 @@ How a note in the dashboard links back to the note itself.  With
 are not links.
 @end defopt
 
+@node Address Pattern
+@section Address Pattern
+
+@defopt autoslip-roam-regex
+Regular expression that finds the address in a note title.  Change it only
+when your titles carry the address in another form.
+@end defopt
+
+@node Link Storage
 @section Link Storage
 
 @defopt autoslip-roam-link-storage
@@ -520,6 +681,7 @@ Property key used for the list of child references when link storage is
 @code{'properties}.  Default: @code{"FZ_CHILDREN"}.
 @end defopt
 
+@node Reparenting
 @section Reparenting
 
 @defopt autoslip-roam-rename-files-on-reparent
@@ -529,6 +691,7 @@ file on disk so that the filename prefix matches the new folgezettel
 address.  Default: @code{t}.
 @end defopt
 
+@node Chain of Thought
 @section Chain of Thought
 
 @defopt autoslip-roam-chain-heading
@@ -542,6 +705,7 @@ Heading written above cross-linked chains-of-thought inserted into a
 note.  Default: @code{"Cross-linked Chains of Thought"}.
 @end defopt
 
+@node Example Configuration
 @section Example Configuration
 
 @lisp
@@ -559,6 +723,17 @@ note.  Default: @code{"Cross-linked Chains of Thought"}.
 @node Commands
 @chapter Commands
 
+@menu
+* Interactive Commands::
+* Navigation Commands::
+* Subtree Generator Commands::
+* Chain-of-Thought Commands::
+* Reparenting Commands::
+* Keys in the Tree and Chain Buffers::
+* Suggested Key Bindings::
+@end menu
+
+@node Interactive Commands
 @section Interactive Commands
 
 @deffn Command autoslip-roam-mode
@@ -581,6 +756,12 @@ Find and add the parent and child links that are missing in the vault.
 With a prefix argument, report only.  @xref{Repairing Links}.
 @end deffn
 
+@deffn Command autoslip-roam-reverse-link-list
+Reverse the order of the link lines in the region.  Without a region,
+reverse the list under the heading at point.  Blank lines keep their
+positions.
+@end deffn
+
 @deffn Command autoslip-roam-add-backlink-from-root-to-00-index
 Link the current root note back to the index of indices.  With a prefix
 argument, do this for every root note.  @xref{Repairing Links}.
@@ -599,6 +780,7 @@ Shows all nodes and their extracted addresses.
 Check if an address is already used.  Warns if duplicate found.
 @end deffn
 
+@node Navigation Commands
 @section Navigation Commands
 
 @deffn Command autoslip-roam-goto-parent
@@ -636,6 +818,31 @@ Write the browser dashboard without opening it.  With a prefix argument,
 ask for the file.
 @end deffn
 
+@node Subtree Generator Commands
+@section Subtree Generator Commands
+
+These commands are defined in @file{autoslip-subtree-notes-generator.el}.
+@xref{Subtree Note Generator}.
+
+@deffn Command autoslip-subtree-notes-generator-preview
+Show the notes that would be written from the outline below the current
+note.  Nothing is written.
+@end deffn
+
+@deffn Command autoslip-subtree-notes-generator-generate
+Write one linked note for each addressed headline below the current note.
+With a prefix argument, ask where the outline is.
+@end deffn
+
+@deffn Command autoslip-subtree-notes-generator-generate-from-file file
+Do the same with the outline read from @var{file}.
+@end deffn
+
+@deffn Command autoslip-subtree-notes-generator-generate-from-clipboard
+Do the same with the outline read from the clipboard.
+@end deffn
+
+@node Chain-of-Thought Commands
 @section Chain-of-Thought Commands
 
 @deffn Command autoslip-roam-show-chain-of-thought
@@ -664,6 +871,7 @@ cross-link sits in rather than just the link's title.  Press @kbd{i} in
 the buffer to insert all the chains into the current note.
 @end deffn
 
+@node Reparenting Commands
 @section Reparenting Commands
 
 @deffn Command autoslip-roam-reparent new-address
@@ -691,6 +899,33 @@ the root @samp{4.}, its child @samp{1.2a} becomes @samp{4.1} and its
 grandchild @samp{1.2a3} becomes @samp{4.1c}.
 @end deffn
 
+@node Keys in the Tree and Chain Buffers
+@section Keys in the Tree and Chain Buffers
+
+The tree buffer and the two chain buffers share these keys.
+
+@table @kbd
+@item RET
+@kindex RET @r{(tree and chain buffers)}
+Visit the note on the current line.
+@item n
+@itemx p
+@kindex n @r{(tree and chain buffers)}
+@kindex p @r{(tree and chain buffers)}
+Move to the next or previous line.
+@item g
+@kindex g @r{(tree and chain buffers)}
+Read the notes again and draw the buffer again.
+@item i
+@kindex i @r{(chain buffers)}
+Insert the chain into the note that you opened the buffer from.  This key
+is not in the tree buffer.
+@item q
+@kindex q @r{(tree and chain buffers)}
+Close the buffer.
+@end table
+
+@node Suggested Key Bindings
 @section Suggested Key Bindings
 
 @lisp
@@ -743,6 +978,14 @@ Emacs 28.1 or later and transient 0.4.0 or later.
 @end ifnotinfo
 @end ifnottex
 
+@menu
+* What the Menu Shows::
+* Keys::
+* Root Notes and Orphans::
+* Keys of the Children::
+@end menu
+
+@node What the Menu Shows
 @section What the Menu Shows
 
 For a note such as @code{1.2b}, the menu looks like this:
@@ -766,37 +1009,51 @@ Menu
  ~ Roots    % Orphans (2)    @@ Jump to any note    + New child    ! Refresh
 @end example
 
+@node Keys
 @section Keys
 
 @table @kbd
 @item @var{child key}
 Move to that child.
 @item RET
+@kindex RET @r{(navigation menu)}
 Visit the current note and close the menu.
 @item SPC
+@kindex SPC @r{(navigation menu)}
 Show the current note in another window and keep the menu open.
 @item ^
+@kindex ^ @r{(navigation menu)}
 Move up to the parent, or to the root notes.
 @item <
 @itemx >
+@kindex < @r{(navigation menu)}
+@kindex > @r{(navigation menu)}
 Move to the previous or next sibling.
 @item ~
+@kindex ~ @r{(navigation menu)}
 Move to the root notes.
 @item %
+@kindex % @r{(navigation menu)}
 List the orphans.
 @item @@
+@kindex @@ @r{(navigation menu)}
 Jump to any note by name in the minibuffer.
 @item +
+@kindex + @r{(navigation menu)}
 Visit the current note and create a child of it.
 @item [
 @itemx ]
+@kindex [ @r{(navigation menu)}
+@kindex ] @r{(navigation menu)}
 Previous or next page when a note has many children.
 @item !
+@kindex ! @r{(navigation menu)}
 Read the notes again.
 @item C-g
 Close the menu.
 @end table
 
+@node Root Notes and Orphans
 @section Root Notes and Orphans
 
 @cindex root note
@@ -812,6 +1069,7 @@ A note that is not a root and whose parent does not exist is an orphan.
 Orphans are kept off the first screen and have a screen of their own on
 the @kbd{%} key.  That screen doubles as a list of broken chains.
 
+@node Keys of the Children
 @section Keys of the Children
 
 The key of a child is the end of its address: the child @code{1.2c} has
@@ -847,6 +1105,12 @@ optional file @file{autoslip-roam-html.el}, which also loads
 @end ifnotinfo
 @end ifnottex
 
+@menu
+* Features of the Page::
+* Links Back to Emacs::
+@end menu
+
+@node Features of the Page
 @section Features of the Page
 
 @itemize @bullet
@@ -872,6 +1136,7 @@ network connection, and it prints with all chains unfolded.
 The page is a snapshot.  Run the command again to bring it up to date.
 Roots and orphans follow the same rules as in the navigation menu.
 
+@node Links Back to Emacs
 @section Links Back to Emacs
 
 @cindex org-protocol
@@ -914,6 +1179,16 @@ The generator is in the optional file
 (require 'autoslip-subtree-notes-generator)
 @end lisp
 
+@menu
+* Tutorial::
+* Outline in a File or in the Clipboard::
+* Kinds of Notes and Templates::
+* Subtree Generator Options::
+* Rules and Limits::
+* Use from Lisp::
+@end menu
+
+@node Tutorial
 @section Tutorial
 
 This tutorial builds a small branch below the root note
@@ -999,6 +1274,7 @@ command again.  A note whose address is already in the vault is never
 overwritten.  It is skipped, so only the new headlines become notes.
 @end enumerate
 
+@node Outline in a File or in the Clipboard
 @section Outline in a File or in the Clipboard
 
 @cindex clipboard
@@ -1022,6 +1298,7 @@ Show the plan and write nothing.  With @kbd{C-u}, ask where the outline
 is.
 @end table
 
+@node Kinds of Notes and Templates
 @section Kinds of Notes and Templates
 
 @cindex kinds of notes
@@ -1065,26 +1342,28 @@ The kind of the note.
 The date of today.
 @end table
 
-@section Options
+@node Subtree Generator Options
+@section Subtree Generator Options
 
-@table @code
-@item autoslip-subtree-notes-generator-kinds
-Default kinds of notes in level order.  Default: @code{("plain")}
+@defopt autoslip-subtree-notes-generator-kinds
+Default kinds of notes in level order.  Default: @code{("plain")}.
+@end defopt
 
-@item autoslip-subtree-notes-generator-templates-directory
-Directory of the template files.  Default: @code{nil}
+@defopt autoslip-subtree-notes-generator-templates-directory
+Directory of the template files.  Default: @code{nil}.
+@end defopt
 
-@item autoslip-subtree-notes-generator-blank-lines
-@vindex autoslip-subtree-notes-generator-blank-lines
+@defopt autoslip-subtree-notes-generator-blank-lines
 Number of blank lines between the title block and the parent heading.
-Default: @code{10}
+Default: @code{10}.
+@end defopt
 
-@item autoslip-subtree-notes-generator-copy-index-lines
-@vindex autoslip-subtree-notes-generator-copy-index-lines
+@defopt autoslip-subtree-notes-generator-copy-index-lines
 Whether to copy the lines that start with @samp{#+LATEX: \index@{} and
-sit directly below a headline to the note.  Default: @code{t}
-@end table
+sit directly below a headline to the note.  Default: @code{t}.
+@end defopt
 
+@node Rules and Limits
 @section Rules and Limits
 
 @itemize @bullet
@@ -1108,6 +1387,7 @@ supported.
 Back up or commit your vault before the first run.
 @end itemize
 
+@node Use from Lisp
 @section Use from Lisp
 
 The generate function takes the kinds, a flag to skip the question, a
@@ -1173,14 +1453,19 @@ index note.  Only the root note is changed.
 @cindex testing
 @cindex ERT
 
-The package includes 188 tests: 150 for the core, 16 for the navigation
-menu, 8 for the browser dashboard, and 14 for the subtree note
-generator.  The second and third groups run with
-@command{make test-nav} and @command{make test-html}.  The tests of the
-subtree note generator are in
-@file{test-autoslip-subtree-notes-generator.el} and are loaded like the
-other test files.
+The package includes 210 tests: 163 for the core, 22 for the navigation
+menu, 8 for the browser dashboard, and 17 for the subtree note
+generator.  Each package file has its own test file, whose name starts
+with @file{test-}.
 
+@menu
+* Running Tests::
+* Other Checks::
+* Test Categories::
+* Test File Structure::
+@end menu
+
+@node Running Tests
 @section Running Tests
 
 @subsection From Command Line
@@ -1197,7 +1482,21 @@ make test-integration
 
 # Run with verbose output
 make test-verbose
+
+# Run the tests of one file
+make test-core
+make test-nav
+make test-html
+make test-generator
+
+# Run one test
+make test-specific TEST=test-parse-address-single-number
 @end example
+
+The Makefile looks for org-roam and its dependencies in a straight.el
+build directory first and in the package.el directories second.  Set
+@code{STRAIGHT_BUILD_DIR} when your directory differs from the default,
+and @code{EMACS} to choose the Emacs that runs the tests.
 
 @subsection From Within Emacs
 
@@ -1212,6 +1511,37 @@ Or load and run specific categories:
 (ert-run-tests-interactively "^test-parse")
 @end lisp
 
+@node Other Checks
+@section Other Checks
+
+@cindex linters
+@cindex spelling
+Run @command{make check} before you send a change.  It runs all of these
+checks except the last two.
+
+@table @command
+@item make lint
+Run checkdoc, and package-lint when it is installed.
+@item make format-check
+Report files with wrong indentation or trailing white space.
+@command{make format} repairs them.
+@item make compile-all
+Byte-compile all files.  Emacs Lisp has no separate type checker.  The
+byte compiler finds unknown functions and variables and calls with the
+wrong number of arguments.  A warning in a package file is an error.
+@item make check-spelling
+Check the documentation and the comments.  This needs aspell.  Words of
+the field are listed in @file{dev/spelling-words.txt}.
+@item make test
+Run all tests.
+@item make check-links
+Check the links in the README and in this manual.  This needs Python and
+a network connection.
+@item make coverage
+Run all tests and list the functions that no test calls.
+@end table
+
+@node Test Categories
 @section Test Categories
 
 @multitable @columnfractions .3 .1 .6
@@ -1244,11 +1574,13 @@ Or load and run specific categories:
 @item Duplicate guard @tab 3 @tab Existing parent and child links are left alone
 @item Link repair @tab 5 @tab @code{repair-links} scan, report, confirmation, and both storage modes
 @item Index backlink @tab 5 @tab @code{add-backlink-from-root-to-00-index} and root titles
-@item Transient menu @tab 16 @tab Roots, orphans, keys, paging, and drawing of every screen (@code{make test-nav})
+@item Commands at work @tab 13 @tab Commands, hooks, and buffers in a real vault
+@item Transient menu @tab 22 @tab Roots, orphans, keys, paging, moving, and drawing of every screen (@code{make test-nav})
 @item Browser dashboard @tab 8 @tab Page structure, escaping, links, and export (@code{make test-html})
-@item Subtree note generator @tab 14 @tab Outline reading from the note, a file, and the clipboard; kinds, templates, links, repeated runs, and error cases
+@item Subtree note generator @tab 17 @tab Outline reading from the note, a file, and the clipboard; kinds, templates, links, repeated runs, the preview, and error cases (@code{make test-generator})
 @end multitable
 
+@node Test File Structure
 @section Test File Structure
 
 The test file @file{test-autoslip-roam.el} includes:
@@ -1268,6 +1600,14 @@ Comprehensive assertions with clear failure messages
 @node Troubleshooting
 @chapter Troubleshooting
 
+@menu
+* Parent Note Not Found::
+* Links Not Appearing in Backlinks Buffer::
+* Invalid Address Errors::
+* Mode Not Working::
+@end menu
+
+@node Parent Note Not Found
 @section Parent Note Not Found
 
 @cindex troubleshooting
@@ -1283,6 +1623,7 @@ Verify the parent note exists with the correct folgezettel in its title
 Run @code{M-x org-roam-db-sync} to update the database
 @end enumerate
 
+@node Links Not Appearing in Backlinks Buffer
 @section Links Not Appearing in Backlinks Buffer
 
 Ensure database sync is enabled:
@@ -1291,6 +1632,7 @@ Ensure database sync is enabled:
 (setq autoslip-roam-sync-db-before-queries t)
 @end lisp
 
+@node Invalid Address Errors
 @section Invalid Address Errors
 
 Use validation to check addresses:
@@ -1309,6 +1651,7 @@ Uppercase letters (@code{1.2A}) - use lowercase only
 Special characters - only digits, lowercase letters, and one period
 @end itemize
 
+@node Mode Not Working
 @section Mode Not Working
 
 Verify the mode is enabled:
@@ -1325,13 +1668,77 @@ Check that the hook is registered:
 @end lisp
 
 @c ============================================================================
+@node Related Packages
+@chapter Related Packages
+
+@cindex related packages
+These Emacs Lisp packages come from the same lab.  Two of them share the
+folgezettel addresses of Autoslip Roam:
+
+@table @asis
+@item @url{https://github.com/MooersLab/autoslip-noter, autoslip-noter}
+Connects org-noter to the zettelkasten.  Each PDF file that you annotate
+gets one folgezettel note under a parent of your choice.
+@item @url{https://github.com/MooersLab/autoslip-howm, autoslip-howm}
+Brings folgezettel addresses and automatic links to Howm.
+@end table
+
+Others help with writing and planning in Org mode:
+
+@table @asis
+@item @url{https://github.com/MooersLab/org-projects, org-projects}
+Manages to-do items in the log files of writing projects.
+@item @url{https://github.com/MooersLab/org-todo-letter-number-priorities, org-todo-letter-number-priorities}
+Gives to-do items nested priorities of a letter and a number.
+@item @url{https://github.com/MooersLab/howm-todo-el, howm-todo}
+Gives to-do items priorities that both Org mode and Howm read.
+@item @url{https://github.com/MooersLab/org-weekly-schedule, org-weekly-schedule}
+Builds tables of time blocks for a week.
+@item @url{https://github.com/MooersLab/writing-schedule, writing-schedule}
+Turns a weekly table of writing blocks into agenda and calendar events.
+@item @url{https://github.com/MooersLab/list-manager-el, list-manager}
+Converts lists between the formats of Org mode and @LaTeX{}.
+@end table
+
+@c ============================================================================
+@node License
+@chapter License
+
+@cindex license
+The code is free software under the GNU General Public License, version 3
+or later.  The full text is in the file @file{LICENSE}.
+
+The images in the directory @file{images} are licensed under the Creative
+Commons Attribution 4.0 International License (CC BY 4.0).  The full text
+is in the file @file{images/LICENSE}.
+
+This manual has its own terms, which are stated on its first page.
+
+@c ============================================================================
 @node Index
 @appendix Index
 
+@menu
+* Concept Index::
+* Command and Function Index::
+* Option Index::
+* Key Index::
+@end menu
+
+@node Concept Index
 @section Concept Index
 @printindex cp
 
-@section Function Index
+@node Command and Function Index
+@section Command and Function Index
 @printindex fn
+
+@node Option Index
+@section Option Index
+@printindex vr
+
+@node Key Index
+@section Key Index
+@printindex ky
 
 @bye

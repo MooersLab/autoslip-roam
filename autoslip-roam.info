@@ -1,9 +1,9 @@
 This is autoslip-roam.info, produced by makeinfo version 7.3 from
 autoslip-roam.texi.
 
-This manual is for Autoslip Roam (version 3.2.1).
+This manual is for Autoslip Roam (version 3.2.2).
 
-   Copyright © 2025 Blaine Mooers.
+   Copyright © 2025-2026 Blaine Mooers.
 
      Permission is granted to copy, distribute and/or modify this
      document under the terms of the GNU Free Documentation License,
@@ -25,9 +25,9 @@ This manual describes Autoslip Roam, an Emacs package that provides
 automatic bidirectional link generation for org-roam notes using
 folgezettel (Luhmann-style) indexing.
 
-   This manual is for Autoslip Roam (version 3.2.1).
+   This manual is for Autoslip Roam (version 3.2.2).
 
-   Copyright © 2025 Blaine Mooers.
+   Copyright © 2025-2026 Blaine Mooers.
 
      Permission is granted to copy, distribute and/or modify this
      document under the terms of the GNU Free Documentation License,
@@ -48,9 +48,11 @@ folgezettel (Luhmann-style) indexing.
 * Browser Dashboard::           The hierarchy as one HTML page.
 * Subtree Note Generator::      Notes from an outline of headlines.
 * Repairing Links::             Adding links that are missing.
-* Testing::                     Running the test suite.
+* Testing::                     Running the test suite and the other checks.
 * Troubleshooting::             Common issues and solutions.
-* Index::                       Concept and function index.
+* Related Packages::            Other Emacs packages from the same lab.
+* License::                     Terms for the code, the images, and this manual.
+* Index::                       Concepts, commands, options, and keys.
 
 
 File: autoslip-roam.info,  Node: Introduction,  Next: Installation,  Prev: Top,  Up: Top
@@ -62,6 +64,14 @@ Autoslip Roam is an Emacs package that brings Niklas Luhmann's
 folgezettel (follow-up slip) system to org-roam.  The package
 automatically manages bidirectional links between parent and child notes
 based on their folgezettel addresses.
+
+* Menu:
+
+* What is a Folgezettel::
+* Features::
+
+
+File: autoslip-roam.info,  Node: What is a Folgezettel,  Next: Features,  Up: Introduction
 
 1.1 What is a Folgezettel?
 ==========================
@@ -79,6 +89,9 @@ in a hierarchy of ideas.  For example:
    Legacy titles without the trailing period on the root (e.g., ‘1
 Crystallography’) are still recognized and treated as equivalent to the
 canonical ‘1.’ form.
+
+
+File: autoslip-roam.info,  Node: Features,  Prev: What is a Folgezettel,  Up: Introduction
 
 1.2 Features
 ============
@@ -116,11 +129,38 @@ File: autoslip-roam.info,  Node: Installation,  Next: Quick Start,  Prev: Introd
 2 Installation
 **************
 
+* Menu:
+
+* Requirements::
+* From MELPA::
+* Manual Installation::
+* Installation with use-package::
+* Upgrading from Version 2::
+* Installing the Info Manual::
+
+
+File: autoslip-roam.info,  Node: Requirements,  Next: From MELPA,  Up: Installation
+
 2.1 Requirements
 ================
 
    • Emacs 27.1 or later
    • org-roam 2.0 or later
+
+   Three files are optional.  Load only the ones that you use.
+
+‘autoslip-roam-nav.el’
+     The transient menu.  It needs Emacs 28.1 or later and transient
+     0.4.0 or later.  Transient is built into Emacs from version 28.
+‘autoslip-roam-html.el’
+     The browser dashboard.  It has the same requirements as the menu
+     and loads the menu file.
+‘autoslip-subtree-notes-generator.el’
+     The subtree note generator.  It has the same requirements as the
+     core.
+
+
+File: autoslip-roam.info,  Node: From MELPA,  Next: Manual Installation,  Prev: Requirements,  Up: Installation
 
 2.2 From MELPA
 ==============
@@ -128,6 +168,9 @@ File: autoslip-roam.info,  Node: Installation,  Next: Quick Start,  Prev: Introd
 Once the package is available on MELPA:
 
      M-x package-install RET autoslip-roam RET
+
+
+File: autoslip-roam.info,  Node: Manual Installation,  Next: Installation with use-package,  Prev: From MELPA,  Up: Installation
 
 2.3 Manual Installation
 =======================
@@ -142,17 +185,53 @@ Once the package is available on MELPA:
   3. Enable the mode:
           (autoslip-roam-mode 1)
 
-2.4 Installing the Info Manual
+   Instead of the second step, ‘make install-user’ copies the compiled
+files and this manual to your Emacs directory without ‘sudo’.  ‘make
+install’ copies them to ‘/usr/local/share’.
+
+
+File: autoslip-roam.info,  Node: Installation with use-package,  Next: Upgrading from Version 2,  Prev: Manual Installation,  Up: Installation
+
+2.4 Installation with use-package
+=================================
+
+     (use-package autoslip-roam
+       :after org-roam
+       :config
+       (autoslip-roam-mode 1))
+
+
+File: autoslip-roam.info,  Node: Upgrading from Version 2,  Next: Installing the Info Manual,  Prev: Installation with use-package,  Up: Installation
+
+2.5 Upgrading from Version 2
+============================
+
+Before version 3.0.0 the package was named ‘folgezettel-org-roam’.
+Every public symbol, file, buffer name, and customization group was
+renamed.  Change the ‘require’ form, your customizations, and your key
+bindings to the prefix ‘autoslip-roam’.  Your notes need no change.
+
+
+File: autoslip-roam.info,  Node: Installing the Info Manual,  Prev: Upgrading from Version 2,  Up: Installation
+
+2.6 Installing the Info Manual
 ==============================
 
-To install the Info manual for access within Emacs:
+To install the Info manual without ‘sudo’:
 
-     make info
+     make install-info-user
+
+Then add its directory to your init file:
+
+     (add-to-list 'Info-additional-directory-list "~/.emacs.d/info")
+
+   To install it for all users of the computer:
+
      sudo make install-info
 
    Or manually:
 
-     makeinfo autoslip-roam.texi
+     makeinfo --no-split autoslip-roam.texi
      sudo cp autoslip-roam.info /usr/local/share/info/
      sudo install-info /usr/local/share/info/autoslip-roam.info \
          /usr/local/share/info/dir
@@ -165,6 +244,14 @@ File: autoslip-roam.info,  Node: Quick Start,  Next: Folgezettel Addresses,  Pre
 3 Quick Start
 *************
 
+* Menu:
+
+* Basic Setup::
+* Creating Your First Notes::
+
+
+File: autoslip-roam.info,  Node: Basic Setup,  Next: Creating Your First Notes,  Up: Quick Start
+
 3.1 Basic Setup
 ===============
 
@@ -172,6 +259,9 @@ Add to your ‘init.el’:
 
      (require 'autoslip-roam)
      (autoslip-roam-mode 1)
+
+
+File: autoslip-roam.info,  Node: Creating Your First Notes,  Prev: Basic Setup,  Up: Quick Start
 
 3.2 Creating Your First Notes
 =============================
@@ -196,6 +286,16 @@ File: autoslip-roam.info,  Node: Folgezettel Addresses,  Next: Usage,  Prev: Qui
 4 Folgezettel Addresses
 ***********************
 
+* Menu:
+
+* Address Structure::
+* Alternation Rules::
+* Parent-Child Relationships::
+* Valid vs Invalid Addresses::
+
+
+File: autoslip-roam.info,  Node: Address Structure,  Next: Alternation Rules,  Up: Folgezettel Addresses
+
 4.1 Address Structure
 =====================
 
@@ -213,6 +313,9 @@ Folgezettel addresses follow a strict hierarchical pattern:
 ‘1.2a1, 1.2a2, ...’
      Numeric continuations of letter branches
 
+
+File: autoslip-roam.info,  Node: Alternation Rules,  Next: Parent-Child Relationships,  Prev: Address Structure,  Up: Folgezettel Addresses
+
 4.2 Alternation Rules
 =====================
 
@@ -223,6 +326,9 @@ The address system follows strict alternation:
   3. Letter-ending nodes can only have number children (‘1.1a’ ⇒
      ‘1.1a1’)
   4. The pattern continues alternating
+
+
+File: autoslip-roam.info,  Node: Parent-Child Relationships,  Next: Valid vs Invalid Addresses,  Prev: Alternation Rules,  Up: Folgezettel Addresses
 
 4.3 Parent-Child Relationships
 ==============================
@@ -235,6 +341,9 @@ Child                  Parent                 Relationship
 ‘1.2aa’                ‘1.2’                  Remove ALL letters
 ‘1.2a3’                ‘1.2a’                 Remove trailing number
 ‘1.2a3b’               ‘1.2a3’                Remove trailing letters
+
+
+File: autoslip-roam.info,  Node: Valid vs Invalid Addresses,  Prev: Parent-Child Relationships,  Up: Folgezettel Addresses
 
 4.4 Valid vs Invalid Addresses
 ==============================
@@ -263,6 +372,17 @@ File: autoslip-roam.info,  Node: Usage,  Next: Customization,  Prev: Folgezettel
 5 Usage
 *******
 
+* Menu:
+
+* Automatic Link Creation::
+* Creating Child Notes::
+* Manual Link Addition::
+* Creating Child Notes from Lisp::
+* Cross-Reference Links::
+
+
+File: autoslip-roam.info,  Node: Automatic Link Creation,  Next: Creating Child Notes,  Up: Usage
+
 5.1 Automatic Link Creation
 ===========================
 
@@ -272,6 +392,9 @@ folgezettel address automatically:
   1. Identifies the parent note based on the address
   2. Inserts a backlink under ‘** Parent Note’ in the new note
   3. Inserts a forward link under ‘** Child Notes’ in the parent
+
+
+File: autoslip-roam.info,  Node: Creating Child Notes,  Next: Manual Link Addition,  Prev: Automatic Link Creation,  Up: Usage
 
 5.2 Creating Child Notes
 ========================
@@ -286,6 +409,9 @@ The recommended way to create child notes:
   3. Prompts for a title
   4. Creates the note with proper bidirectional links
 
+
+File: autoslip-roam.info,  Node: Manual Link Addition,  Next: Creating Child Notes from Lisp,  Prev: Creating Child Notes,  Up: Usage
+
 5.3 Manual Link Addition
 ========================
 
@@ -296,6 +422,9 @@ For existing notes without links:
    A link that is already there is left alone, so the command is safe to
 run twice.  To repair the whole vault in one step, *note Repairing
 Links::.
+
+
+File: autoslip-roam.info,  Node: Creating Child Notes from Lisp,  Next: Cross-Reference Links,  Prev: Manual Link Addition,  Up: Usage
 
 5.4 Creating Child Notes from Lisp
 ==================================
@@ -318,8 +447,40 @@ Other packages can create a child note without prompts:
      when ADDRESS is not a valid child of the parent, or when ADDRESS is
      already in use.
 
-   The companion package autoslip-noter uses this function to file
-org-noter notes on PDF files in the zettelkasten.
+   Most of these functions check or suggest addresses.  The first one
+also reads the notes, because it looks for the addresses that are in
+use.
+
+ -- Function: autoslip-roam-suggest-next-child parent-address
+     Return a list that holds the next free child address of
+     PARENT-ADDRESS, or ‘nil’ when the address is not valid.
+
+ -- Function: autoslip-roam-validate-address address
+     Return non-‘nil’ when ADDRESS is a valid folgezettel address, and
+     ‘nil’ otherwise.
+
+ -- Function: autoslip-roam-validate-address-full address
+     Return ‘nil’ when ADDRESS has only allowed characters, one period
+     at most, and a number at the start.  Otherwise return a list of
+     error messages.
+
+ -- Function: autoslip-roam-validate-new-child parent-address
+          child-address
+     Return ‘nil’ when CHILD-ADDRESS is a valid child of PARENT-ADDRESS,
+     and a list of error messages otherwise.
+
+ -- Function: autoslip-roam-html-render
+     Return the browser dashboard as a string of HTML. The lookup tables
+     of the navigation menu must have been built.  To write the page to
+     a file, call ‘autoslip-roam-html-export’ instead, which builds
+     them.
+
+   The companion package autoslip-noter uses
+‘autoslip-roam-create-child’ to file org-noter notes on PDF files in the
+zettelkasten.
+
+
+File: autoslip-roam.info,  Node: Cross-Reference Links,  Prev: Creating Child Notes from Lisp,  Up: Usage
 
 5.5 Cross-Reference Links
 =========================
@@ -341,6 +502,22 @@ All customization options are in the ‘autoslip-roam’ group:
 
      M-x customize-group RET autoslip-roam RET
 
+* Menu:
+
+* Link Descriptions::
+* Headings::
+* Behavior::
+* Navigation Menu Options::
+* Browser Dashboard Options::
+* Address Pattern::
+* Link Storage::
+* Reparenting::
+* Chain of Thought::
+* Example Configuration::
+
+
+File: autoslip-roam.info,  Node: Link Descriptions,  Next: Headings,  Up: Customization
+
 6.1 Link Descriptions
 =====================
 
@@ -350,6 +527,9 @@ All customization options are in the ‘autoslip-roam’ group:
  -- User Option: autoslip-roam-child-link-description
      Description for child links.  If ‘nil’ (default), uses the child's
      title.
+
+
+File: autoslip-roam.info,  Node: Headings,  Next: Behavior,  Prev: Link Descriptions,  Up: Customization
 
 6.2 Headings
 ============
@@ -363,6 +543,9 @@ All customization options are in the ‘autoslip-roam’ group:
 
  -- User Option: autoslip-roam-crosslink-heading
      Heading for cross-reference links.  Default: ‘"Cross References"’.
+
+
+File: autoslip-roam.info,  Node: Behavior,  Next: Navigation Menu Options,  Prev: Headings,  Up: Customization
 
 6.3 Behavior
 ============
@@ -380,6 +563,9 @@ All customization options are in the ‘autoslip-roam’ group:
      Default: ‘"00.0"’.  Used by
      ‘autoslip-roam-add-backlink-from-root-to-00-index’.
 
+
+File: autoslip-roam.info,  Node: Navigation Menu Options,  Next: Browser Dashboard Options,  Prev: Behavior,  Up: Customization
+
 6.4 Navigation Menu Options
 ===========================
 
@@ -392,6 +578,9 @@ These options are defined in ‘autoslip-roam-nav.el’.
  -- User Option: autoslip-roam-nav-title-width
      Maximum number of characters shown of a note title in the menu.
      Default: ‘70’.
+
+
+File: autoslip-roam.info,  Node: Browser Dashboard Options,  Next: Address Pattern,  Prev: Navigation Menu Options,  Up: Customization
 
 6.5 Browser Dashboard Options
 =============================
@@ -412,7 +601,20 @@ These options are defined in ‘autoslip-roam-html.el’.
      ‘file’, the link points to the Org file.  With ‘nil’, the notes are
      not links.
 
-6.6 Link Storage
+
+File: autoslip-roam.info,  Node: Address Pattern,  Next: Link Storage,  Prev: Browser Dashboard Options,  Up: Customization
+
+6.6 Address Pattern
+===================
+
+ -- User Option: autoslip-roam-regex
+     Regular expression that finds the address in a note title.  Change
+     it only when your titles carry the address in another form.
+
+
+File: autoslip-roam.info,  Node: Link Storage,  Next: Reparenting,  Prev: Address Pattern,  Up: Customization
+
+6.7 Link Storage
 ================
 
  -- User Option: autoslip-roam-link-storage
@@ -431,7 +633,10 @@ These options are defined in ‘autoslip-roam-html.el’.
      Property key used for the list of child references when link
      storage is ‘'properties’.  Default: ‘"FZ_CHILDREN"’.
 
-6.7 Reparenting
+
+File: autoslip-roam.info,  Node: Reparenting,  Next: Chain of Thought,  Prev: Link Storage,  Up: Customization
+
+6.8 Reparenting
 ===============
 
  -- User Option: autoslip-roam-rename-files-on-reparent
@@ -440,7 +645,10 @@ These options are defined in ‘autoslip-roam-html.el’.
      on disk so that the filename prefix matches the new folgezettel
      address.  Default: ‘t’.
 
-6.8 Chain of Thought
+
+File: autoslip-roam.info,  Node: Chain of Thought,  Next: Example Configuration,  Prev: Reparenting,  Up: Customization
+
+6.9 Chain of Thought
 ====================
 
  -- User Option: autoslip-roam-chain-heading
@@ -452,8 +660,11 @@ These options are defined in ‘autoslip-roam-html.el’.
      Heading written above cross-linked chains-of-thought inserted into
      a note.  Default: ‘"Cross-linked Chains of Thought"’.
 
-6.9 Example Configuration
-=========================
+
+File: autoslip-roam.info,  Node: Example Configuration,  Prev: Chain of Thought,  Up: Customization
+
+6.10 Example Configuration
+==========================
 
      (use-package autoslip-roam
        :after org-roam
@@ -469,6 +680,19 @@ File: autoslip-roam.info,  Node: Commands,  Next: Navigation Menu,  Prev: Custom
 
 7 Commands
 **********
+
+* Menu:
+
+* Interactive Commands::
+* Navigation Commands::
+* Subtree Generator Commands::
+* Chain-of-Thought Commands::
+* Reparenting Commands::
+* Keys in the Tree and Chain Buffers::
+* Suggested Key Bindings::
+
+
+File: autoslip-roam.info,  Node: Interactive Commands,  Next: Navigation Commands,  Up: Commands
 
 7.1 Interactive Commands
 ========================
@@ -491,6 +715,11 @@ File: autoslip-roam.info,  Node: Commands,  Next: Navigation Menu,  Prev: Custom
      vault.  With a prefix argument, report only.  *Note Repairing
      Links::.
 
+ -- Command: autoslip-roam-reverse-link-list
+     Reverse the order of the link lines in the region.  Without a
+     region, reverse the list under the heading at point.  Blank lines
+     keep their positions.
+
  -- Command: autoslip-roam-add-backlink-from-root-to-00-index
      Link the current root note back to the index of indices.  With a
      prefix argument, do this for every root note.  *Note Repairing
@@ -505,6 +734,9 @@ File: autoslip-roam.info,  Node: Commands,  Next: Navigation Menu,  Prev: Custom
 
  -- Command: autoslip-roam-check-duplicate-index address
      Check if an address is already used.  Warns if duplicate found.
+
+
+File: autoslip-roam.info,  Node: Navigation Commands,  Next: Subtree Generator Commands,  Prev: Interactive Commands,  Up: Commands
 
 7.2 Navigation Commands
 =======================
@@ -538,7 +770,33 @@ File: autoslip-roam.info,  Node: Commands,  Next: Navigation Menu,  Prev: Custom
      Write the browser dashboard without opening it.  With a prefix
      argument, ask for the file.
 
-7.3 Chain-of-Thought Commands
+
+File: autoslip-roam.info,  Node: Subtree Generator Commands,  Next: Chain-of-Thought Commands,  Prev: Navigation Commands,  Up: Commands
+
+7.3 Subtree Generator Commands
+==============================
+
+These commands are defined in ‘autoslip-subtree-notes-generator.el’.
+*Note Subtree Note Generator::.
+
+ -- Command: autoslip-subtree-notes-generator-preview
+     Show the notes that would be written from the outline below the
+     current note.  Nothing is written.
+
+ -- Command: autoslip-subtree-notes-generator-generate
+     Write one linked note for each addressed headline below the current
+     note.  With a prefix argument, ask where the outline is.
+
+ -- Command: autoslip-subtree-notes-generator-generate-from-file file
+     Do the same with the outline read from FILE.
+
+ -- Command: autoslip-subtree-notes-generator-generate-from-clipboard
+     Do the same with the outline read from the clipboard.
+
+
+File: autoslip-roam.info,  Node: Chain-of-Thought Commands,  Next: Reparenting Commands,  Prev: Subtree Generator Commands,  Up: Commands
+
+7.4 Chain-of-Thought Commands
 =============================
 
  -- Command: autoslip-roam-show-chain-of-thought
@@ -565,7 +823,10 @@ File: autoslip-roam.info,  Node: Commands,  Next: Navigation Menu,  Prev: Custom
      Press ‘i’ in the buffer to insert all the chains into the current
      note.
 
-7.4 Reparenting Commands
+
+File: autoslip-roam.info,  Node: Reparenting Commands,  Next: Keys in the Tree and Chain Buffers,  Prev: Chain-of-Thought Commands,  Up: Commands
+
+7.5 Reparenting Commands
 ========================
 
  -- Command: autoslip-roam-reparent new-address
@@ -591,7 +852,31 @@ File: autoslip-roam.info,  Node: Commands,  Next: Navigation Menu,  Prev: Custom
      ‘1.2’ moves to the root ‘4.’, its child ‘1.2a’ becomes ‘4.1’ and
      its grandchild ‘1.2a3’ becomes ‘4.1c’.
 
-7.5 Suggested Key Bindings
+
+File: autoslip-roam.info,  Node: Keys in the Tree and Chain Buffers,  Next: Suggested Key Bindings,  Prev: Reparenting Commands,  Up: Commands
+
+7.6 Keys in the Tree and Chain Buffers
+======================================
+
+The tree buffer and the two chain buffers share these keys.
+
+‘RET’
+     Visit the note on the current line.
+‘n’
+‘p’
+     Move to the next or previous line.
+‘g’
+     Read the notes again and draw the buffer again.
+‘i’
+     Insert the chain into the note that you opened the buffer from.
+     This key is not in the tree buffer.
+‘q’
+     Close the buffer.
+
+
+File: autoslip-roam.info,  Node: Suggested Key Bindings,  Prev: Keys in the Tree and Chain Buffers,  Up: Commands
+
+7.7 Suggested Key Bindings
 ==========================
 
      (with-eval-after-load 'org-roam
@@ -632,6 +917,16 @@ Emacs 28.1 or later and transient 0.4.0 or later.
    ‘C-c n v’ starts at the note at point when it has an address.  ‘C-u
 C-c n v’ starts at the root notes.
 
+* Menu:
+
+* What the Menu Shows::
+* Keys::
+* Root Notes and Orphans::
+* Keys of the Children::
+
+
+File: autoslip-roam.info,  Node: What the Menu Shows,  Next: Keys,  Up: Navigation Menu
+
 8.1 What the Menu Shows
 =======================
 
@@ -653,6 +948,9 @@ For a note such as ‘1.2b’, the menu looks like this:
 
      Menu
       ~ Roots    % Orphans (2)    @ Jump to any note    + New child    ! Refresh
+
+
+File: autoslip-roam.info,  Node: Keys,  Next: Root Notes and Orphans,  Prev: What the Menu Shows,  Up: Navigation Menu
 
 8.2 Keys
 ========
@@ -684,6 +982,9 @@ For a note such as ‘1.2b’, the menu looks like this:
 ‘C-g’
      Close the menu.
 
+
+File: autoslip-roam.info,  Node: Root Notes and Orphans,  Next: Keys of the Children,  Prev: Keys,  Up: Navigation Menu
+
 8.3 Root Notes and Orphans
 ==========================
 
@@ -697,6 +998,9 @@ computed from the org-roam database, so no hand-kept index is needed.
 orphan.  Orphans are kept off the first screen and have a screen of
 their own on the ‘%’ key.  That screen doubles as a list of broken
 chains.
+
+
+File: autoslip-roam.info,  Node: Keys of the Children,  Prev: Root Notes and Orphans,  Up: Navigation Menu
 
 8.4 Keys of the Children
 ========================
@@ -721,6 +1025,14 @@ file ‘autoslip-roam-html.el’, which also loads ‘autoslip-roam-nav.el’.
      (require 'autoslip-roam-html)
      (global-set-key (kbd "C-c n w") #'autoslip-roam-html-open)
 
+* Menu:
+
+* Features of the Page::
+* Links Back to Emacs::
+
+
+File: autoslip-roam.info,  Node: Features of the Page,  Next: Links Back to Emacs,  Up: Browser Dashboard
+
 9.1 Features of the Page
 ========================
 
@@ -739,6 +1051,9 @@ file ‘autoslip-roam-html.el’, which also loads ‘autoslip-roam-nav.el’.
    The page is a snapshot.  Run the command again to bring it up to
 date.  Roots and orphans follow the same rules as in the navigation
 menu.
+
+
+File: autoslip-roam.info,  Node: Links Back to Emacs,  Prev: Features of the Page,  Up: Browser Dashboard
 
 9.2 Links Back to Emacs
 =======================
@@ -770,6 +1085,18 @@ the builder.
 ‘autoslip-subtree-notes-generator.el’.
 
      (require 'autoslip-subtree-notes-generator)
+
+* Menu:
+
+* Tutorial::
+* Outline in a File or in the Clipboard::
+* Kinds of Notes and Templates::
+* Subtree Generator Options::
+* Rules and Limits::
+* Use from Lisp::
+
+
+File: autoslip-roam.info,  Node: Tutorial,  Next: Outline in a File or in the Clipboard,  Up: Subtree Note Generator
 
 10.1 Tutorial
 =============
@@ -844,6 +1171,9 @@ Crystallography’.  Try it in a test vault first.
      never overwritten.  It is skipped, so only the new headlines become
      notes.
 
+
+File: autoslip-roam.info,  Node: Outline in a File or in the Clipboard,  Next: Kinds of Notes and Templates,  Prev: Tutorial,  Up: Subtree Note Generator
+
 10.2 Outline in a File or in the Clipboard
 ==========================================
 
@@ -863,6 +1193,9 @@ are linked to that note.
 ‘autoslip-subtree-notes-generator-preview’
      Show the plan and write nothing.  With ‘C-u’, ask where the outline
      is.
+
+
+File: autoslip-roam.info,  Node: Kinds of Notes and Templates,  Next: Subtree Generator Options,  Prev: Outline in a File or in the Clipboard,  Up: Subtree Note Generator
 
 10.3 Kinds of Notes and Templates
 =================================
@@ -900,22 +1233,28 @@ drawer.  These placeholders are filled in:
 ‘${date}’
      The date of today.
 
-10.4 Options
-============
+
+File: autoslip-roam.info,  Node: Subtree Generator Options,  Next: Rules and Limits,  Prev: Kinds of Notes and Templates,  Up: Subtree Note Generator
 
-‘autoslip-subtree-notes-generator-kinds’
-     Default kinds of notes in level order.  Default: ‘("plain")’
+10.4 Subtree Generator Options
+==============================
 
-‘autoslip-subtree-notes-generator-templates-directory’
-     Directory of the template files.  Default: ‘nil’
+ -- User Option: autoslip-subtree-notes-generator-kinds
+     Default kinds of notes in level order.  Default: ‘("plain")’.
 
-‘autoslip-subtree-notes-generator-blank-lines’
+ -- User Option: autoslip-subtree-notes-generator-templates-directory
+     Directory of the template files.  Default: ‘nil’.
+
+ -- User Option: autoslip-subtree-notes-generator-blank-lines
      Number of blank lines between the title block and the parent
-     heading.  Default: ‘10’
+     heading.  Default: ‘10’.
 
-‘autoslip-subtree-notes-generator-copy-index-lines’
+ -- User Option: autoslip-subtree-notes-generator-copy-index-lines
      Whether to copy the lines that start with ‘#+LATEX: \index{’ and
-     sit directly below a headline to the note.  Default: ‘t’
+     sit directly below a headline to the note.  Default: ‘t’.
+
+
+File: autoslip-roam.info,  Node: Rules and Limits,  Next: Use from Lisp,  Prev: Subtree Generator Options,  Up: Subtree Note Generator
 
 10.5 Rules and Limits
 =====================
@@ -932,6 +1271,9 @@ drawer.  These placeholders are filled in:
    • Only the ‘headings’ value of ‘autoslip-roam-link-storage’ is
      supported.
    • Back up or commit your vault before the first run.
+
+
+File: autoslip-roam.info,  Node: Use from Lisp,  Prev: Rules and Limits,  Up: Subtree Note Generator
 
 10.6 Use from Lisp
 ==================
@@ -988,12 +1330,20 @@ File: autoslip-roam.info,  Node: Testing,  Next: Troubleshooting,  Prev: Repairi
 12 Testing
 **********
 
-The package includes 188 tests: 150 for the core, 16 for the navigation
-menu, 8 for the browser dashboard, and 14 for the subtree note
-generator.  The second and third groups run with ‘make test-nav’ and
-‘make test-html’.  The tests of the subtree note generator are in
-‘test-autoslip-subtree-notes-generator.el’ and are loaded like the other
-test files.
+The package includes 210 tests: 163 for the core, 22 for the navigation
+menu, 8 for the browser dashboard, and 17 for the subtree note
+generator.  Each package file has its own test file, whose name starts
+with ‘test-’.
+
+* Menu:
+
+* Running Tests::
+* Other Checks::
+* Test Categories::
+* Test File Structure::
+
+
+File: autoslip-roam.info,  Node: Running Tests,  Next: Other Checks,  Up: Testing
 
 12.1 Running Tests
 ==================
@@ -1013,6 +1363,20 @@ test files.
      # Run with verbose output
      make test-verbose
 
+     # Run the tests of one file
+     make test-core
+     make test-nav
+     make test-html
+     make test-generator
+
+     # Run one test
+     make test-specific TEST=test-parse-address-single-number
+
+   The Makefile looks for org-roam and its dependencies in a straight.el
+build directory first and in the package.el directories second.  Set
+‘STRAIGHT_BUILD_DIR’ when your directory differs from the default, and
+‘EMACS’ to choose the Emacs that runs the tests.
+
 12.1.2 From Within Emacs
 ------------------------
 
@@ -1023,7 +1387,40 @@ test files.
      (load-file "test-autoslip-roam.el")
      (ert-run-tests-interactively "^test-parse")
 
-12.2 Test Categories
+
+File: autoslip-roam.info,  Node: Other Checks,  Next: Test Categories,  Prev: Running Tests,  Up: Testing
+
+12.2 Other Checks
+=================
+
+Run ‘make check’ before you send a change.  It runs all of these checks
+except the last two.
+
+‘make lint’
+     Run checkdoc, and package-lint when it is installed.
+‘make format-check’
+     Report files with wrong indentation or trailing white space.  ‘make
+     format’ repairs them.
+‘make compile-all’
+     Byte-compile all files.  Emacs Lisp has no separate type checker.
+     The byte compiler finds unknown functions and variables and calls
+     with the wrong number of arguments.  A warning in a package file is
+     an error.
+‘make check-spelling’
+     Check the documentation and the comments.  This needs aspell.
+     Words of the field are listed in ‘dev/spelling-words.txt’.
+‘make test’
+     Run all tests.
+‘make check-links’
+     Check the links in the README and in this manual.  This needs
+     Python and a network connection.
+‘make coverage’
+     Run all tests and list the functions that no test calls.
+
+
+File: autoslip-roam.info,  Node: Test Categories,  Next: Test File Structure,  Prev: Other Checks,  Up: Testing
+
+12.3 Test Categories
 ====================
 
 Category               Count   Description
@@ -1067,15 +1464,21 @@ Link repair            5       ‘repair-links’ scan, report,
                                confirmation, and both storage modes
 Index backlink         5       ‘add-backlink-from-root-to-00-index’ and
                                root titles
-Transient menu         16      Roots, orphans, keys, paging, and drawing
-                               of every screen (‘make test-nav’)
+Commands at work       13      Commands, hooks, and buffers in a real
+                               vault
+Transient menu         22      Roots, orphans, keys, paging, moving, and
+                               drawing of every screen (‘make test-nav’)
 Browser dashboard      8       Page structure, escaping, links, and
                                export (‘make test-html’)
-Subtree note           14      Outline reading from the note, a file,
+Subtree note           17      Outline reading from the note, a file,
 generator                      and the clipboard; kinds, templates,
-                               links, repeated runs, and error cases
+                               links, repeated runs, the preview, and
+                               error cases (‘make test-generator’)
 
-12.3 Test File Structure
+
+File: autoslip-roam.info,  Node: Test File Structure,  Prev: Test Categories,  Up: Testing
+
+12.4 Test File Structure
 ========================
 
 The test file ‘test-autoslip-roam.el’ includes:
@@ -1086,10 +1489,20 @@ The test file ‘test-autoslip-roam.el’ includes:
    • Comprehensive assertions with clear failure messages
 
 
-File: autoslip-roam.info,  Node: Troubleshooting,  Next: Index,  Prev: Testing,  Up: Top
+File: autoslip-roam.info,  Node: Troubleshooting,  Next: Related Packages,  Prev: Testing,  Up: Top
 
 13 Troubleshooting
 ******************
+
+* Menu:
+
+* Parent Note Not Found::
+* Links Not Appearing in Backlinks Buffer::
+* Invalid Address Errors::
+* Mode Not Working::
+
+
+File: autoslip-roam.info,  Node: Parent Note Not Found,  Next: Links Not Appearing in Backlinks Buffer,  Up: Troubleshooting
 
 13.1 Parent Note Not Found
 ==========================
@@ -1101,12 +1514,18 @@ If the parent note is not found:
      title
   3. Run ‘M-x org-roam-db-sync’ to update the database
 
+
+File: autoslip-roam.info,  Node: Links Not Appearing in Backlinks Buffer,  Next: Invalid Address Errors,  Prev: Parent Note Not Found,  Up: Troubleshooting
+
 13.2 Links Not Appearing in Backlinks Buffer
 ============================================
 
 Ensure database sync is enabled:
 
      (setq autoslip-roam-sync-db-before-queries t)
+
+
+File: autoslip-roam.info,  Node: Invalid Address Errors,  Next: Mode Not Working,  Prev: Links Not Appearing in Backlinks Buffer,  Up: Troubleshooting
 
 13.3 Invalid Address Errors
 ===========================
@@ -1119,6 +1538,9 @@ Use validation to check addresses:
    • Multiple periods (‘1.2.3’) - only one allowed
    • Uppercase letters (‘1.2A’) - use lowercase only
    • Special characters - only digits, lowercase letters, and one period
+
+
+File: autoslip-roam.info,  Node: Mode Not Working,  Prev: Invalid Address Errors,  Up: Troubleshooting
 
 13.4 Mode Not Working
 =====================
@@ -1133,10 +1555,66 @@ Verify the mode is enabled:
              org-roam-capture-new-node-hook)
 
 
-File: autoslip-roam.info,  Node: Index,  Prev: Troubleshooting,  Up: Top
+File: autoslip-roam.info,  Node: Related Packages,  Next: License,  Prev: Troubleshooting,  Up: Top
+
+14 Related Packages
+*******************
+
+These Emacs Lisp packages come from the same lab.  Two of them share the
+folgezettel addresses of Autoslip Roam:
+
+autoslip-noter (https://github.com/MooersLab/autoslip-noter)
+     Connects org-noter to the zettelkasten.  Each PDF file that you
+     annotate gets one folgezettel note under a parent of your choice.
+autoslip-howm (https://github.com/MooersLab/autoslip-howm)
+     Brings folgezettel addresses and automatic links to Howm.
+
+   Others help with writing and planning in Org mode:
+
+org-projects (https://github.com/MooersLab/org-projects)
+     Manages to-do items in the log files of writing projects.
+org-todo-letter-number-priorities (https://github.com/MooersLab/org-todo-letter-number-priorities)
+     Gives to-do items nested priorities of a letter and a number.
+howm-todo (https://github.com/MooersLab/howm-todo-el)
+     Gives to-do items priorities that both Org mode and Howm read.
+org-weekly-schedule (https://github.com/MooersLab/org-weekly-schedule)
+     Builds tables of time blocks for a week.
+writing-schedule (https://github.com/MooersLab/writing-schedule)
+     Turns a weekly table of writing blocks into agenda and calendar
+     events.
+list-manager (https://github.com/MooersLab/list-manager-el)
+     Converts lists between the formats of Org mode and LaTeX.
+
+
+File: autoslip-roam.info,  Node: License,  Next: Index,  Prev: Related Packages,  Up: Top
+
+15 License
+**********
+
+The code is free software under the GNU General Public License, version
+3 or later.  The full text is in the file ‘LICENSE’.
+
+   The images in the directory ‘images’ are licensed under the Creative
+Commons Attribution 4.0 International License (CC BY 4.0).  The full
+text is in the file ‘images/LICENSE’.
+
+   This manual has its own terms, which are stated on its first page.
+
+
+File: autoslip-roam.info,  Node: Index,  Prev: License,  Up: Top
 
 Appendix A Index
 ****************
+
+* Menu:
+
+* Concept Index::
+* Command and Function Index::
+* Option Index::
+* Key Index::
+
+
+File: autoslip-roam.info,  Node: Concept Index,  Next: Command and Function Index,  Up: Index
 
 A.1 Concept Index
 =================
@@ -1145,106 +1623,293 @@ A.1 Concept Index
 * Menu:
 
 * address format:                        Folgezettel Addresses.
-                                                              (line   6)
-* automatic linking:                     Usage.               (line   9)
-* clipboard:                             Subtree Note Generator.
-                                                              (line  94)
-* cross-references:                      Usage.               (line  67)
-* dashboard:                             Browser Dashboard.   (line   6)
-* ERT:                                   Testing.             (line   6)
-* folgezettel:                           Introduction.        (line   6)
+                                                               (line  6)
+* automatic linking:                     Automatic Link Creation.
+                                                               (line  6)
+* clipboard:                             Outline in a File or in the Clipboard.
+                                                               (line  6)
+* cross-references:                      Cross-Reference Links.
+                                                               (line  6)
+* dashboard:                             Browser Dashboard.    (line  6)
+* ERT:                                   Testing.              (line  6)
+* folgezettel:                           Introduction.         (line  6)
 * headlines, notes from:                 Subtree Note Generator.
-                                                              (line   6)
+                                                               (line  6)
 * hierarchy:                             Folgezettel Addresses.
-                                                              (line   6)
-* HTML:                                  Browser Dashboard.   (line   6)
-* index of indices:                      Repairing Links.     (line  25)
-* kinds of notes:                        Subtree Note Generator.
-                                                              (line 114)
-* Lisp entry point:                      Usage.               (line  43)
-* Luhmann:                               Introduction.        (line   6)
-* missing links:                         Repairing Links.     (line   6)
-* navigation menu:                       Navigation Menu.     (line   6)
-* org-protocol:                          Browser Dashboard.   (line  35)
-* orphan:                                Navigation Menu.     (line  77)
+                                                               (line  6)
+* HTML:                                  Browser Dashboard.    (line  6)
+* index of indices:                      Repairing Links.      (line 25)
+* kinds of notes:                        Kinds of Notes and Templates.
+                                                               (line  6)
+* license:                               License.              (line  6)
+* linters:                               Other Checks.         (line  6)
+* Lisp entry point:                      Creating Child Notes from Lisp.
+                                                               (line  6)
+* Luhmann:                               Introduction.         (line  6)
+* missing links:                         Repairing Links.      (line  6)
+* navigation menu:                       Navigation Menu.      (line  6)
+* org-protocol:                          Links Back to Emacs.  (line  6)
+* orphan:                                Root Notes and Orphans.
+                                                               (line  6)
 * outline:                               Subtree Note Generator.
-                                                              (line   6)
-* outline file:                          Subtree Note Generator.
-                                                              (line  94)
-* repair:                                Repairing Links.     (line   6)
-* root note:                             Navigation Menu.     (line  77)
+                                                               (line  6)
+* outline file:                          Outline in a File or in the Clipboard.
+                                                               (line  6)
+* related packages:                      Related Packages.     (line  6)
+* repair:                                Repairing Links.      (line  6)
+* root note:                             Root Notes and Orphans.
+                                                               (line  6)
+* spelling:                              Other Checks.         (line  6)
 * subtree note generator:                Subtree Note Generator.
-                                                              (line   6)
-* templates:                             Subtree Note Generator.
-                                                              (line 114)
-* testing:                               Testing.             (line   6)
-* transient menu:                        Navigation Menu.     (line   6)
-* troubleshooting:                       Troubleshooting.     (line   9)
-* Zettelkasten:                          Introduction.        (line   6)
+                                                               (line  6)
+* templates:                             Kinds of Notes and Templates.
+                                                               (line  6)
+* testing:                               Testing.              (line  6)
+* transient menu:                        Navigation Menu.      (line  6)
+* troubleshooting:                       Parent Note Not Found.
+                                                               (line  6)
+* upgrading:                             Upgrading from Version 2.
+                                                               (line  6)
+* use-package:                           Installation with use-package.
+                                                               (line  6)
+* Zettelkasten:                          Introduction.         (line  6)
 
-A.2 Function Index
-==================
+
+File: autoslip-roam.info,  Node: Command and Function Index,  Next: Option Index,  Prev: Concept Index,  Up: Index
+
+A.2 Command and Function Index
+==============================
 
  [index ]
 * Menu:
 
-* autoslip-roam-add-backlink-from-root-to-00-index: Commands. (line  27)
+* autoslip-roam-add-backlink-from-root-to-00-index: Interactive Commands.
+                                                               (line 29)
 * autoslip-roam-add-backlink-from-root-to-00-index <1>: Repairing Links.
-                                                              (line  25)
-* autoslip-roam-add-backlink-to-parent:  Usage.               (line  32)
-* autoslip-roam-add-backlink-to-parent <1>: Commands.         (line  18)
-* autoslip-roam-check-duplicate-index:   Commands.            (line  39)
-* autoslip-roam-create-child:            Usage.               (line  43)
-* autoslip-roam-create-child <1>:        Usage.               (line  47)
-* autoslip-roam-diagnose-address:        Commands.            (line  35)
-* autoslip-roam-goto-parent:             Commands.            (line  45)
-* autoslip-roam-html-export:             Commands.            (line  70)
-* autoslip-roam-html-export <1>:         Browser Dashboard.   (line   6)
-* autoslip-roam-html-open:               Commands.            (line  66)
-* autoslip-roam-html-open <1>:           Browser Dashboard.   (line   6)
-* autoslip-roam-insert-chain-of-thought: Commands.            (line  86)
-* autoslip-roam-insert-next-child:       Usage.               (line  19)
-* autoslip-roam-insert-next-child <1>:   Commands.            (line  13)
-* autoslip-roam-list-children:           Commands.            (line  50)
-* autoslip-roam-mode:                    Commands.            (line   9)
-* autoslip-roam-nav:                     Commands.            (line  61)
-* autoslip-roam-nav <1>:                 Navigation Menu.     (line   6)
-* autoslip-roam-repair-links:            Commands.            (line  22)
-* autoslip-roam-repair-links <1>:        Repairing Links.     (line   6)
-* autoslip-roam-reparent:                Commands.            (line 104)
-* autoslip-roam-reparent-subtree:        Commands.            (line 112)
-* autoslip-roam-report-validation-errors: Commands.           (line  32)
-* autoslip-roam-show-chain-of-thought:   Commands.            (line  77)
-* autoslip-roam-show-crosslinked-chains: Commands.            (line  92)
-* autoslip-roam-show-tree:               Commands.            (line  54)
-* autoslip-subtree-notes-generator-generate: Subtree Note Generator.
-                                                              (line   6)
-* autoslip-subtree-notes-generator-generate-from-clipboard: Subtree Note Generator.
-                                                              (line   6)
-* autoslip-subtree-notes-generator-generate-from-file: Subtree Note Generator.
-                                                              (line   6)
-* autoslip-subtree-notes-generator-preview: Subtree Note Generator.
-                                                              (line   6)
-* customize-group:                       Customization.       (line   6)
-* package-install:                       Installation.        (line  15)
+                                                               (line 25)
+* autoslip-roam-add-backlink-to-parent:  Manual Link Addition. (line  6)
+* autoslip-roam-add-backlink-to-parent <1>: Interactive Commands.
+                                                               (line 15)
+* autoslip-roam-check-duplicate-index:   Interactive Commands. (line 41)
+* autoslip-roam-create-child:            Creating Child Notes from Lisp.
+                                                               (line  6)
+* autoslip-roam-create-child <1>:        Creating Child Notes from Lisp.
+                                                               (line 10)
+* autoslip-roam-diagnose-address:        Interactive Commands. (line 37)
+* autoslip-roam-goto-parent:             Navigation Commands.  (line  6)
+* autoslip-roam-html-export:             Navigation Commands.  (line 31)
+* autoslip-roam-html-export <1>:         Browser Dashboard.    (line  6)
+* autoslip-roam-html-open:               Navigation Commands.  (line 27)
+* autoslip-roam-html-open <1>:           Browser Dashboard.    (line  6)
+* autoslip-roam-html-render:             Creating Child Notes from Lisp.
+                                                               (line 46)
+* autoslip-roam-insert-chain-of-thought: Chain-of-Thought Commands.
+                                                               (line 15)
+* autoslip-roam-insert-next-child:       Creating Child Notes. (line  6)
+* autoslip-roam-insert-next-child <1>:   Interactive Commands. (line 10)
+* autoslip-roam-list-children:           Navigation Commands.  (line 11)
+* autoslip-roam-mode:                    Interactive Commands. (line  6)
+* autoslip-roam-nav:                     Navigation Commands.  (line 22)
+* autoslip-roam-nav <1>:                 Navigation Menu.      (line  6)
+* autoslip-roam-repair-links:            Interactive Commands. (line 19)
+* autoslip-roam-repair-links <1>:        Repairing Links.      (line  6)
+* autoslip-roam-reparent:                Reparenting Commands. (line  6)
+* autoslip-roam-reparent-subtree:        Reparenting Commands. (line 14)
+* autoslip-roam-report-validation-errors: Interactive Commands.
+                                                               (line 34)
+* autoslip-roam-reverse-link-list:       Interactive Commands. (line 24)
+* autoslip-roam-show-chain-of-thought:   Chain-of-Thought Commands.
+                                                               (line  6)
+* autoslip-roam-show-crosslinked-chains: Chain-of-Thought Commands.
+                                                               (line 21)
+* autoslip-roam-show-tree:               Navigation Commands.  (line 15)
+* autoslip-roam-suggest-next-child:      Creating Child Notes from Lisp.
+                                                               (line 28)
+* autoslip-roam-validate-address:        Creating Child Notes from Lisp.
+                                                               (line 32)
+* autoslip-roam-validate-address-full:   Creating Child Notes from Lisp.
+                                                               (line 36)
+* autoslip-roam-validate-new-child:      Creating Child Notes from Lisp.
+                                                               (line 41)
+* autoslip-subtree-notes-generator-generate: Subtree Generator Commands.
+                                                               (line 13)
+* autoslip-subtree-notes-generator-generate <1>: Subtree Note Generator.
+                                                               (line  6)
+* autoslip-subtree-notes-generator-generate-from-clipboard: Subtree Generator Commands.
+                                                               (line 20)
+* autoslip-subtree-notes-generator-generate-from-clipboard <1>: Subtree Note Generator.
+                                                               (line  6)
+* autoslip-subtree-notes-generator-generate-from-file: Subtree Generator Commands.
+                                                               (line 17)
+* autoslip-subtree-notes-generator-generate-from-file <1>: Subtree Note Generator.
+                                                               (line  6)
+* autoslip-subtree-notes-generator-preview: Subtree Generator Commands.
+                                                               (line  9)
+* autoslip-subtree-notes-generator-preview <1>: Subtree Note Generator.
+                                                               (line  6)
+* customize-group:                       Customization.        (line  6)
+* package-install:                       From MELPA.           (line  6)
+
+
+File: autoslip-roam.info,  Node: Option Index,  Next: Key Index,  Prev: Command and Function Index,  Up: Index
+
+A.3 Option Index
+================
+
+ [index ]
+* Menu:
+
+* autoslip-roam-auto-crosslink:          Behavior.             (line  6)
+* autoslip-roam-backlink-heading:        Headings.             (line  6)
+* autoslip-roam-chain-crosslink-heading: Chain of Thought.     (line 11)
+* autoslip-roam-chain-heading:           Chain of Thought.     (line  6)
+* autoslip-roam-child-link-description:  Link Descriptions.    (line  9)
+* autoslip-roam-children-property:       Link Storage.         (line 18)
+* autoslip-roam-crosslink-heading:       Headings.             (line 13)
+* autoslip-roam-forward-link-heading:    Headings.             (line 10)
+* autoslip-roam-html-file:               Browser Dashboard Options.
+                                                               (line  8)
+* autoslip-roam-html-link-type:          Browser Dashboard Options.
+                                                               (line 16)
+* autoslip-roam-html-title:              Browser Dashboard Options.
+                                                               (line 12)
+* autoslip-roam-index-address:           Behavior.             (line 14)
+* autoslip-roam-link-storage:            Link Storage.         (line  6)
+* autoslip-roam-nav-page-size:           Navigation Menu Options.
+                                                               (line  8)
+* autoslip-roam-nav-title-width:         Navigation Menu Options.
+                                                               (line 12)
+* autoslip-roam-parent-link-description: Link Descriptions.    (line  6)
+* autoslip-roam-parent-property:         Link Storage.         (line 14)
+* autoslip-roam-regex:                   Address Pattern.      (line  6)
+* autoslip-roam-rename-files-on-reparent: Reparenting.         (line  6)
+* autoslip-roam-sync-db-before-queries:  Behavior.             (line 10)
+* autoslip-subtree-notes-generator-blank-lines: Subtree Generator Options.
+                                                               (line 12)
+* autoslip-subtree-notes-generator-copy-index-lines: Subtree Generator Options.
+                                                               (line 16)
+* autoslip-subtree-notes-generator-kinds: Kinds of Notes and Templates.
+                                                               (line  6)
+* autoslip-subtree-notes-generator-kinds <1>: Subtree Generator Options.
+                                                               (line  6)
+* autoslip-subtree-notes-generator-templates-directory: Kinds of Notes and Templates.
+                                                               (line  6)
+* autoslip-subtree-notes-generator-templates-directory <1>: Subtree Generator Options.
+                                                               (line  9)
+
+
+File: autoslip-roam.info,  Node: Key Index,  Prev: Option Index,  Up: Index
+
+A.4 Key Index
+=============
+
+ [index ]
+* Menu:
+
+* ! (navigation menu):                   Keys.                 (line 29)
+* [ (navigation menu):                   Keys.                 (line 27)
+* ] (navigation menu):                   Keys.                 (line 27)
+* @ (navigation menu):                   Keys.                 (line 22)
+* % (navigation menu):                   Keys.                 (line 20)
+* ^ (navigation menu):                   Keys.                 (line 13)
+* + (navigation menu):                   Keys.                 (line 24)
+* < (navigation menu):                   Keys.                 (line 16)
+* > (navigation menu):                   Keys.                 (line 16)
+* ~ (navigation menu):                   Keys.                 (line 18)
+* g (tree and chain buffers):            Keys in the Tree and Chain Buffers.
+                                                               (line 14)
+* i (chain buffers):                     Keys in the Tree and Chain Buffers.
+                                                               (line 16)
+* n (tree and chain buffers):            Keys in the Tree and Chain Buffers.
+                                                               (line 12)
+* p (tree and chain buffers):            Keys in the Tree and Chain Buffers.
+                                                               (line 12)
+* q (tree and chain buffers):            Keys in the Tree and Chain Buffers.
+                                                               (line 19)
+* RET (navigation menu):                 Keys.                 (line  9)
+* RET (tree and chain buffers):          Keys in the Tree and Chain Buffers.
+                                                               (line  9)
+* SPC (navigation menu):                 Keys.                 (line 11)
 
 
 Tag Table:
-Node: Top618
-Node: Introduction2156
-Node: Installation4737
-Node: Quick Start5843
-Node: Folgezettel Addresses6659
-Node: Usage8947
-Node: Customization11394
-Node: Commands16061
-Node: Navigation Menu22865
-Node: Browser Dashboard25983
-Node: Subtree Note Generator27971
-Node: Repairing Links35549
-Node: Testing37177
-Node: Troubleshooting41371
-Node: Index42583
+Node: Top623
+Node: Introduction2351
+Node: What is a Folgezettel2760
+Node: Features3502
+Node: Installation5169
+Node: Requirements5460
+Node: From MELPA6120
+Node: Manual Installation6355
+Node: Installation with use-package7029
+Node: Upgrading from Version 27346
+Node: Installing the Info Manual7845
+Node: Quick Start8564
+Node: Basic Setup8758
+Node: Creating Your First Notes8978
+Node: Folgezettel Addresses9636
+Node: Address Structure9903
+Node: Alternation Rules10534
+Node: Parent-Child Relationships11055
+Node: Valid vs Invalid Addresses11838
+Node: Usage12569
+Node: Automatic Link Creation12839
+Node: Creating Child Notes13292
+Node: Manual Link Addition13753
+Node: Creating Child Notes from Lisp14173
+Node: Cross-Reference Links16562
+Node: Customization16990
+Node: Link Descriptions17443
+Node: Headings17849
+Node: Behavior18417
+Node: Navigation Menu Options19063
+Node: Browser Dashboard Options19584
+Node: Address Pattern20422
+Node: Link Storage20765
+Node: Reparenting21744
+Node: Chain of Thought22171
+Node: Example Configuration22764
+Node: Commands23253
+Node: Interactive Commands23588
+Node: Navigation Commands25352
+Node: Subtree Generator Commands26849
+Node: Chain-of-Thought Commands27764
+Node: Reparenting Commands29291
+Node: Keys in the Tree and Chain Buffers30816
+Node: Suggested Key Bindings31420
+Node: Navigation Menu32640
+Node: What the Menu Shows33580
+Node: Keys34185
+Node: Root Notes and Orphans34949
+Node: Keys of the Children35707
+Node: Browser Dashboard36299
+Node: Features of the Page36846
+Node: Links Back to Emacs37826
+Node: Subtree Note Generator38564
+Node: Tutorial39409
+Node: Outline in a File or in the Clipboard42383
+Node: Kinds of Notes and Templates43443
+Node: Subtree Generator Options44909
+Node: Rules and Limits45755
+Node: Use from Lisp46655
+Node: Repairing Links47239
+Node: Testing48867
+Node: Running Tests49306
+Node: Other Checks50357
+Node: Test Categories51464
+Node: Test File Structure54681
+Node: Troubleshooting55067
+Node: Parent Note Not Found55337
+Node: Links Not Appearing in Backlinks Buffer55770
+Node: Invalid Address Errors56106
+Node: Mode Not Working56625
+Node: Related Packages56965
+Node: License58398
+Node: Index58903
+Node: Concept Index59096
+Node: Command and Function Index62895
+Node: Option Index67934
+Node: Key Index70812
 
 End Tag Table
 
