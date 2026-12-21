@@ -4,6 +4,7 @@
 ;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;; Author: Blaine Mooers
+;; Assisted-by: Claude
 ;; Version: 3.2.2
 ;; Package-Requires: ((emacs "27.1") (org-roam "2.0"))
 ;; Keywords: outlines, hypermedia, org-mode, org-roam, zettelkasten, folgezettel
