@@ -1,7 +1,7 @@
 # Autoslip-Roam
-![Version](https://img.shields.io/static/v1?label=autoslip-roam&message=3.2.2&color=brightcolor)
+![Version](https://img.shields.io/static/v1?label=autoslip-roam&message=3.2.3&color=brightcolor)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
-[![Emacs](https://img.shields.io/badge/Emacs-27.1+-blueviolet.svg)](https://www.gnu.org/software/emacs/)
+[![Emacs](https://img.shields.io/badge/Emacs-28.1+-blueviolet.svg)](https://www.gnu.org/software/emacs/)
 [![org-roam](https://img.shields.io/badge/org--roam-2.0+-green.svg)](https://www.orgroam.com/)
 
 Automatic folgezettel (computer-compatible Luhmann-style) bidirectional link generation for [org-roam](https://www.orgroam.com/).
@@ -132,11 +132,11 @@ This creates a navigable hierarchy of interconnected notes.
 
 ### Requirements
 
-- Emacs 27.1 or later
+- Emacs 28.1 or later
 - org-roam 2.0 or later
+- transient 0.4.0 or later, for the transient menu and the browser dashboard
 
-The two optional files, `autoslip-roam-nav.el` (transient menu) and `autoslip-roam-html.el` (browser dashboard), need Emacs 28.1 or later and transient 0.4.0 or later. Transient is built into Emacs from version 28.
-The optional file `autoslip-subtree-notes-generator.el` (subtree note generator) has the same requirements as the core.
+Three files are optional: `autoslip-roam-nav.el` (transient menu), `autoslip-roam-html.el` (browser dashboard), and `autoslip-subtree-notes-generator.el` (subtree note generator). Load only the ones that you use.
 
 ### From MELPA (Recommended)
 
@@ -865,6 +865,7 @@ make test-core
 ```
 
 The Makefile looks for org-roam and its dependencies in a straight.el build directory first and in the package.el directories second.
+It loads their source files, so the tests also run when another version of Emacs compiled them.
 Set `STRAIGHT_BUILD_DIR` when your directory differs from the default:
 
 ```bash
@@ -1101,6 +1102,7 @@ I added a LaTeX preamble drawer to my note template to provide a compact format 
 
 | Version | Changes | Date |
 |:--------|:--------|:-----|
+| 3.2.3 | Raised the requirements to Emacs 28.1 and transient 0.4.0, so that one package can hold the core and the optional files. Emacs 27 is no longer supported. The Makefile loads the source files of the dependencies, so `make test` also works when another version of Emacs compiled them. Added a draft of the MELPA recipe. | 2026-12-21 |
 | 3.2.2 | Split the remaining long functions and removed duplicate code. The commands and options are unchanged. Added 22 tests, for a total of 210, so that a test calls every function. `make test` now runs the tests of all files, and `make install` installs the optional files too. Added make targets for formatting, spelling, links, and coverage, and extended `make lint` to all files. Extended the Info manual with the generator commands, the functions for Lisp programs, a node for each section, and indexes of options and keys. Added GPL notices to all Emacs Lisp files and a Creative Commons license (CC BY 4.0) for the images. Added GIFs of the chain of thought and of moving a branch. Collected the related packages in one section and repaired the link to the Obsidian plugin. | 2026-12-20 |
 | 3.2.1 | Refactored the code for readability without changing the commands or options, and added four animated GIFs to the README.md. Fixed six bugs. (1) Notes moved with `reparent` or `reparent-subtree` no longer vanish from the tree and the menu after a database sync. (2) The child suggested after `z` and `aa` is `ab` instead of `aa` again. (3) Moving a subtree between a root and a nested address gives its descendants valid addresses: numbers and letters are exchanged where needed, so moving `1.2` to `4.` turns `1.2a3` into `4.1c`. (4) The `g` key in the cross-linked chains buffer refreshes that buffer instead of opening the plain chain. (5) The `Child Notes` links to moved notes show the new addresses. (6) Moving a root note also renames its file. Expanded the test suite to 188 tests. | 2026-12-19 |
 | 3.2.0 | Added the subtree note generator (`autoslip-subtree-notes-generator.el`) as an optional file. It writes one linked note for each addressed headline of an outline that sits in the parent note, in a file, or in the clipboard. Fixed `autoslip-roam-regex`, which matched an address with more than one period such as `1.2.3`. Such a title is now treated as a title without an address. Expanded the test suite to 160 tests. | 2026-11-26 |

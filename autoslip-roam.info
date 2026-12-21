@@ -1,7 +1,7 @@
 This is autoslip-roam.info, produced by makeinfo version 7.3 from
 autoslip-roam.texi.
 
-This manual is for Autoslip Roam (version 3.2.2).
+This manual is for Autoslip Roam (version 3.2.3).
 
    Copyright © 2025-2026 Blaine Mooers.
 
@@ -25,7 +25,7 @@ This manual describes Autoslip Roam, an Emacs package that provides
 automatic bidirectional link generation for org-roam notes using
 folgezettel (Luhmann-style) indexing.
 
-   This manual is for Autoslip Roam (version 3.2.2).
+   This manual is for Autoslip Roam (version 3.2.3).
 
    Copyright © 2025-2026 Blaine Mooers.
 
@@ -144,20 +144,19 @@ File: autoslip-roam.info,  Node: Requirements,  Next: From MELPA,  Up: Installat
 2.1 Requirements
 ================
 
-   • Emacs 27.1 or later
+   • Emacs 28.1 or later
    • org-roam 2.0 or later
+   • transient 0.4.0 or later, for the transient menu and the browser
+     dashboard
 
    Three files are optional.  Load only the ones that you use.
 
 ‘autoslip-roam-nav.el’
-     The transient menu.  It needs Emacs 28.1 or later and transient
-     0.4.0 or later.  Transient is built into Emacs from version 28.
+     The transient menu.
 ‘autoslip-roam-html.el’
-     The browser dashboard.  It has the same requirements as the menu
-     and loads the menu file.
+     The browser dashboard.  It loads the menu file.
 ‘autoslip-subtree-notes-generator.el’
-     The subtree note generator.  It has the same requirements as the
-     core.
+     The subtree note generator.
 
 
 File: autoslip-roam.info,  Node: From MELPA,  Next: Manual Installation,  Prev: Requirements,  Up: Installation
@@ -908,8 +907,7 @@ Following links between pairs of files shows one note at a time.  The
 menu shows the chain above the current note, its neighbors, and its
 children at once.
 
-   The menu is in the optional file ‘autoslip-roam-nav.el’, which needs
-Emacs 28.1 or later and transient 0.4.0 or later.
+   The menu is in the optional file ‘autoslip-roam-nav.el’.
 
      (require 'autoslip-roam-nav)
      (global-set-key (kbd "C-c n v") #'autoslip-roam-nav)
@@ -1373,9 +1371,11 @@ File: autoslip-roam.info,  Node: Running Tests,  Next: Other Checks,  Up: Testin
      make test-specific TEST=test-parse-address-single-number
 
    The Makefile looks for org-roam and its dependencies in a straight.el
-build directory first and in the package.el directories second.  Set
-‘STRAIGHT_BUILD_DIR’ when your directory differs from the default, and
-‘EMACS’ to choose the Emacs that runs the tests.
+build directory first and in the package.el directories second.  It
+loads their source files, so the tests also run when another version of
+Emacs compiled them.  Set ‘STRAIGHT_BUILD_DIR’ when your directory
+differs from the default, and ‘EMACS’ to choose the Emacs that runs the
+tests.
 
 12.1.2 From Within Emacs
 ------------------------
@@ -1839,77 +1839,77 @@ Node: What is a Folgezettel2760
 Node: Features3502
 Node: Installation5169
 Node: Requirements5460
-Node: From MELPA6120
-Node: Manual Installation6355
-Node: Installation with use-package7029
-Node: Upgrading from Version 27346
-Node: Installing the Info Manual7845
-Node: Quick Start8564
-Node: Basic Setup8758
-Node: Creating Your First Notes8978
-Node: Folgezettel Addresses9636
-Node: Address Structure9903
-Node: Alternation Rules10534
-Node: Parent-Child Relationships11055
-Node: Valid vs Invalid Addresses11838
-Node: Usage12569
-Node: Automatic Link Creation12839
-Node: Creating Child Notes13292
-Node: Manual Link Addition13753
-Node: Creating Child Notes from Lisp14173
-Node: Cross-Reference Links16562
-Node: Customization16990
-Node: Link Descriptions17443
-Node: Headings17849
-Node: Behavior18417
-Node: Navigation Menu Options19063
-Node: Browser Dashboard Options19584
-Node: Address Pattern20422
-Node: Link Storage20765
-Node: Reparenting21744
-Node: Chain of Thought22171
-Node: Example Configuration22764
-Node: Commands23253
-Node: Interactive Commands23588
-Node: Navigation Commands25352
-Node: Subtree Generator Commands26849
-Node: Chain-of-Thought Commands27764
-Node: Reparenting Commands29291
-Node: Keys in the Tree and Chain Buffers30816
-Node: Suggested Key Bindings31420
-Node: Navigation Menu32640
-Node: What the Menu Shows33580
-Node: Keys34185
-Node: Root Notes and Orphans34949
-Node: Keys of the Children35707
-Node: Browser Dashboard36299
-Node: Features of the Page36846
-Node: Links Back to Emacs37826
-Node: Subtree Note Generator38564
-Node: Tutorial39409
-Node: Outline in a File or in the Clipboard42383
-Node: Kinds of Notes and Templates43443
-Node: Subtree Generator Options44909
-Node: Rules and Limits45755
-Node: Use from Lisp46655
-Node: Repairing Links47239
-Node: Testing48867
-Node: Running Tests49306
-Node: Other Checks50357
-Node: Test Categories51464
-Node: Test File Structure54681
-Node: Troubleshooting55067
-Node: Parent Note Not Found55337
-Node: Links Not Appearing in Backlinks Buffer55770
-Node: Invalid Address Errors56106
-Node: Mode Not Working56625
-Node: Related Packages56965
-Node: License58398
-Node: Index58903
-Node: Concept Index59096
-Node: Command and Function Index62895
-Node: Option Index67934
-Node: Key Index70812
+Node: From MELPA5999
+Node: Manual Installation6234
+Node: Installation with use-package6908
+Node: Upgrading from Version 27225
+Node: Installing the Info Manual7724
+Node: Quick Start8443
+Node: Basic Setup8637
+Node: Creating Your First Notes8857
+Node: Folgezettel Addresses9515
+Node: Address Structure9782
+Node: Alternation Rules10413
+Node: Parent-Child Relationships10934
+Node: Valid vs Invalid Addresses11717
+Node: Usage12448
+Node: Automatic Link Creation12718
+Node: Creating Child Notes13171
+Node: Manual Link Addition13632
+Node: Creating Child Notes from Lisp14052
+Node: Cross-Reference Links16441
+Node: Customization16869
+Node: Link Descriptions17322
+Node: Headings17728
+Node: Behavior18296
+Node: Navigation Menu Options18942
+Node: Browser Dashboard Options19463
+Node: Address Pattern20301
+Node: Link Storage20644
+Node: Reparenting21623
+Node: Chain of Thought22050
+Node: Example Configuration22643
+Node: Commands23132
+Node: Interactive Commands23467
+Node: Navigation Commands25231
+Node: Subtree Generator Commands26728
+Node: Chain-of-Thought Commands27643
+Node: Reparenting Commands29170
+Node: Keys in the Tree and Chain Buffers30695
+Node: Suggested Key Bindings31299
+Node: Navigation Menu32519
+Node: What the Menu Shows33397
+Node: Keys34002
+Node: Root Notes and Orphans34766
+Node: Keys of the Children35524
+Node: Browser Dashboard36116
+Node: Features of the Page36663
+Node: Links Back to Emacs37643
+Node: Subtree Note Generator38381
+Node: Tutorial39226
+Node: Outline in a File or in the Clipboard42200
+Node: Kinds of Notes and Templates43260
+Node: Subtree Generator Options44726
+Node: Rules and Limits45572
+Node: Use from Lisp46472
+Node: Repairing Links47056
+Node: Testing48684
+Node: Running Tests49123
+Node: Other Checks50271
+Node: Test Categories51378
+Node: Test File Structure54595
+Node: Troubleshooting54981
+Node: Parent Note Not Found55251
+Node: Links Not Appearing in Backlinks Buffer55684
+Node: Invalid Address Errors56020
+Node: Mode Not Working56539
+Node: Related Packages56879
+Node: License58312
+Node: Index58817
+Node: Concept Index59010
+Node: Command and Function Index62809
+Node: Option Index67848
+Node: Key Index70726
 
 End Tag Table
 

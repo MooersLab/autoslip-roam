@@ -76,8 +76,13 @@ DEP_PATHS = $(ORG_PATH) $(TRANSIENT_PATH) $(COMPAT_PATH) $(COND_LET_PATH) \
 LOAD_PATH = -L . $(addprefix -L ,$(DEP_PATHS)) \
   -L $(CUSTOM_PACKAGE_DIR) -L $(STANDARD_PACKAGE_DIR)
 
+# Load the .el files and not the .elc files. The dependencies may have been
+# compiled by another version of Emacs, and such .elc files can fail to load.
+# jka-compr comes first because Emacs can ship its own .el files compressed.
+LOAD_SOURCE = -l jka-compr --eval '(setq load-suffixes (list ".el"))'
+
 # Batch mode flags
-BATCH_FLAGS = --batch --no-init-file $(LOAD_PATH)
+BATCH_FLAGS = --batch --no-init-file $(LOAD_SOURCE) $(LOAD_PATH)
 
 # Start of every command that runs the tests of the core package
 RUN_CORE_TESTS = $(EMACS) $(BATCH_FLAGS) -l ert -l $(PACKAGE) -l $(TEST_FILE)

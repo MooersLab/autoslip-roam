@@ -1,0 +1,4 @@
+(autoslip-roam
+ :fetcher github
+ :repo "MooersLab/autoslip-roam"
+ :files (:defaults (:exclude "test-*.el")))
