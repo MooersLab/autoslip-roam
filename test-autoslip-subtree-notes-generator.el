@@ -1,5 +1,23 @@
 ;;; test-autoslip-subtree-notes-generator.el --- Tests -*- lexical-binding: t; -*-
 
+;; Copyright (C) 2026 Blaine Mooers
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
+;; Author: Blaine Mooers
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+;;
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 ;;; Commentary:
 
 ;; Tests for autoslip-subtree-notes-generator.el using ERT.  Each test
@@ -7,9 +25,7 @@
 ;; from the files in that directory, so no database is needed.
 ;;
 ;; Run with:
-;;   emacs -Q --batch -L . -L <org-roam and its dependencies> \
-;;     -l test-autoslip-subtree-notes-generator.el \
-;;     -f ert-run-tests-batch-and-exit
+;;   make test-generator
 
 ;;; Code:
 
@@ -18,7 +34,8 @@
 (require 'autoslip-roam)
 (require 'autoslip-subtree-notes-generator)
 
-(defconst test-asng--parent-id "11111111-1111-4111-8111-111111111111")
+(defconst test-asng--parent-id "11111111-1111-4111-8111-111111111111"
+  "ID of the parent note.")
 
 (defconst test-asng--parent-text
   (concat ":PROPERTIES:\n:ID:       " test-asng--parent-id "\n:END:\n"
@@ -316,6 +333,38 @@ The variable `dir' is bound to the vault directory."
                      nil t)
                     :type 'user-error))
     (should (= 1 (length (directory-files dir nil "\\.org\\'"))))))
+
+(ert-deftest test-asng-preview-shows-the-plan ()
+  "The preview lists the planned notes and writes nothing."
+  (test-asng--with-vault "7_crystallography.org"
+    (save-window-excursion
+      (unwind-protect
+          (progn
+            (autoslip-subtree-notes-generator-preview)
+            (with-current-buffer autoslip-subtree-notes-generator-buffer-name
+              (should (string-match-p "^Plan: 5 notes below 7\\.$"
+                                      (buffer-string)))
+              (should (string-match-p "^7\\.1a1 +plain +7_1a1_hanging_drop\\.org$"
+                                      (buffer-string)))))
+        (kill-buffer autoslip-subtree-notes-generator-buffer-name)))
+    (should (= 1 (length (directory-files dir nil "\\.org\\'"))))))
+
+(ert-deftest test-asng-read-kinds ()
+  "The answer is split at commas, and an empty answer means plain notes."
+  (dolist (case '(("hub, plain" "hub" "plain") ("" "plain")))
+    (cl-letf (((symbol-function 'read-string) (lambda (&rest _) (car case))))
+      (should (equal (cdr case)
+                     (autoslip-subtree-notes-generator--read-kinds))))))
+
+(ert-deftest test-asng-read-source ()
+  "Each answer leads to its outline source."
+  (cl-letf (((symbol-function 'read-file-name) (lambda (&rest _) "/tmp/o.org")))
+    (dolist (case '(("this note") ("a file" . "/tmp/o.org")
+                    ("the clipboard" . clipboard)))
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (&rest _) (car case))))
+        (should (equal (cdr case)
+                       (autoslip-subtree-notes-generator--read-source)))))))
 
 (provide 'test-autoslip-subtree-notes-generator)
 

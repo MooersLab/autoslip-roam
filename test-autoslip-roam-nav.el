@@ -1,5 +1,23 @@
 ;;; test-autoslip-roam-nav.el --- Tests for autoslip-roam-nav -*- lexical-binding: t; -*-
 
+;; Copyright (C) 2026 Blaine Mooers
+;; SPDX-License-Identifier: GPL-3.0-or-later
+
+;; Author: Blaine Mooers
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+;;
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
 ;;; Commentary:
 
 ;; Tests for autoslip-roam-nav.el using ERT.  The org-roam node list is
@@ -249,7 +267,8 @@
   (test-autoslip-roam-nav--with-vault test-autoslip-roam-nav--titles
     (unwind-protect
         (progn
-          (autoslip-roam-nav t)
+          (let ((current-prefix-arg t))
+            (call-interactively #'autoslip-roam-nav))
           (should (eq (oref transient--prefix command) 'autoslip-roam-nav))
           (should-not autoslip-roam-nav--current)
           (transient-quit-all)
@@ -262,6 +281,90 @@
           (should (eq (oref transient--prefix command) 'autoslip-roam-nav))
           (should (equal autoslip-roam-nav--current "1.2")))
       (ignore-errors (transient-quit-all)))))
+
+(ert-deftest test-nav-visit ()
+  "The command opens the current note.  A list screen has none."
+  (test-autoslip-roam-nav--with-vault test-autoslip-roam-nav--titles
+    (let (visited)
+      (cl-letf (((symbol-function 'org-roam-node-visit)
+                 (lambda (node &rest _)
+                   (setq visited (org-roam-node-title node)))))
+        (should-error (autoslip-roam-nav-visit) :type 'user-error)
+        (setq autoslip-roam-nav--current "1.2b")
+        (autoslip-roam-nav-visit)
+        (should (equal visited "1.2b Experimental phasing"))))))
+
+(ert-deftest test-nav-new-child ()
+  "The command visits the note first and then creates its child."
+  (test-autoslip-roam-nav--with-vault test-autoslip-roam-nav--titles
+    (setq autoslip-roam-nav--current "1.2")
+    (let (steps)
+      (cl-letf (((symbol-function 'org-roam-node-visit)
+                 (lambda (&rest _) (push 'visit steps)))
+                ((symbol-function 'autoslip-roam-insert-next-child)
+                 (lambda () (interactive) (push 'create steps))))
+        (autoslip-roam-nav-new-child)
+        (should (equal (nreverse steps) '(visit create)))))))
+
+(ert-deftest test-nav-peek-keeps-the-window ()
+  "Peeking shows the note in another window at the position of the node."
+  (let ((file (make-temp-file "autoslip-nav" nil ".org" "0123456789\n")))
+    (unwind-protect
+        (save-window-excursion
+          (delete-other-windows)
+          (test-autoslip-roam-nav--with-vault '("1. Root")
+            (setq autoslip-roam-nav--current "1.")
+            (setf (org-roam-node-file (autoslip-roam-nav--node "1.")) file
+                  (org-roam-node-point (autoslip-roam-nav--node "1.")) 5)
+            (let ((before (selected-window))
+                  (buffer (find-file-noselect file)))
+              (autoslip-roam-nav-peek)
+              (should (eq before (selected-window)))
+              (should-not (eq before (get-buffer-window buffer)))
+              (should (= 5 (window-point (get-buffer-window buffer))))
+              (kill-buffer buffer))))
+      (delete-file file))))
+
+(ert-deftest test-nav-pages ()
+  "The page commands stop at the first and at the last page."
+  (test-autoslip-roam-nav--with-vault test-autoslip-roam-nav--titles
+    (let ((autoslip-roam-nav-page-size 2))
+      (setq autoslip-roam-nav--current "1.")
+      (cl-letf (((symbol-function 'autoslip-roam-nav--redisplay) #'ignore))
+        (autoslip-roam-nav-previous-page)
+        (should (= autoslip-roam-nav--page 0))
+        (autoslip-roam-nav-next-page)
+        (autoslip-roam-nav-next-page)
+        (should (= autoslip-roam-nav--page 1))
+        (should (equal (mapcar #'cdr (autoslip-roam-nav--page-entries))
+                       '("1.14")))
+        (autoslip-roam-nav-previous-page)
+        (should (= autoslip-roam-nav--page 0))))))
+
+(ert-deftest test-nav-jump ()
+  "The command offers every title and moves to the chosen note."
+  (test-autoslip-roam-nav--with-vault test-autoslip-roam-nav--titles
+    (cl-letf (((symbol-function 'autoslip-roam-nav--redisplay) #'ignore)
+              ((symbol-function 'completing-read)
+               (lambda (_prompt titles &rest _)
+                 (should (= (length titles)
+                            (length test-autoslip-roam-nav--titles)))
+                 "1.2b2 MAD")))
+      (autoslip-roam-nav-jump)
+      (should (equal autoslip-roam-nav--current "1.2b2")))))
+
+(ert-deftest test-nav-refresh ()
+  "Reading the notes again keeps the current note while it exists."
+  (test-autoslip-roam-nav--with-vault test-autoslip-roam-nav--titles
+    (cl-letf (((symbol-function 'autoslip-roam-nav--redisplay) #'ignore))
+      (setq autoslip-roam-nav--current "1.2"
+            autoslip-roam-nav--page 3)
+      (autoslip-roam-nav-refresh)
+      (should (equal autoslip-roam-nav--current "1.2"))
+      (should (= autoslip-roam-nav--page 0))
+      (setq autoslip-roam-nav--current "9.9")
+      (autoslip-roam-nav-refresh)
+      (should-not autoslip-roam-nav--current))))
 
 (provide 'test-autoslip-roam-nav)
 

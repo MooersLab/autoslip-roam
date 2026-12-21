@@ -1,14 +1,28 @@
 ;;; test-autoslip-roam.el --- Tests for autoslip-roam -*- lexical-binding: t; -*-
 
-;; Copyright (C) 2025
+;; Copyright (C) 2025-2026 Blaine Mooers
+;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;; Author: Blaine Mooers
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+;;
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
 
 ;; Comprehensive test suite for autoslip-roam.el using ERT.
 ;; Run all tests with: M-x ert RET t RET
-;; Or from command line: emacs -batch -l ert -l autoslip-roam.el -l test-autoslip-roam.el -f ert-run-tests-batch-and-exit
+;; Or from the command line: make test-batch
 
 ;;; Code:
 
@@ -34,6 +48,7 @@
 
 (defmacro test-autoslip-roam--with-temp-dir (&rest body)
   "Execute BODY with a temporary directory set up and cleaned up."
+  (declare (indent 0))
   `(let ((test-autoslip-roam--temp-dir (make-temp-file "autoslip-test-" t)))
      (unwind-protect
          (progn ,@body)
@@ -42,7 +57,8 @@
          (delete-directory test-autoslip-roam--temp-dir t)))))
 
 (defmacro test-autoslip-roam--with-mock-nodes (nodes &rest body)
-  "Execute BODY with NODES as the mock org-roam-node-list."
+  "Execute BODY with NODES as the result of `org-roam-node-list'."
+  (declare (indent 1))
   `(cl-letf (((symbol-function 'org-roam-node-list) (lambda () ,nodes)))
      ,@body))
 
@@ -246,7 +262,7 @@ Neither the whole string nor a part of it (1.2 or 2.3) may match."
   "Test that multiple periods are invalid."
   (should (stringp (autoslip-roam--validate-no-multiple-periods "1.2.3")))
   (should (stringp (autoslip-roam--validate-no-multiple-periods "1.2.3.4")))
-  (should (string-match-p "Only one period" 
+  (should (string-match-p "Only one period"
                           (autoslip-roam--validate-no-multiple-periods "1.2.3"))))
 
 (ert-deftest test-validate-no-invalid-characters-valid ()
@@ -269,15 +285,15 @@ Neither the whole string nor a part of it (1.2 or 2.3) may match."
   (should (stringp (autoslip-roam--validate-no-invalid-characters "1*2")))
   (should (stringp (autoslip-roam--validate-no-invalid-characters "1?2"))))
 
-(ert-deftest test-validate-alternation-pattern-valid ()
-  "Test valid alternation patterns."
-  (should (equal nil (autoslip-roam--validate-alternation-pattern "1")))
-  (should (equal nil (autoslip-roam--validate-alternation-pattern "1.2")))
-  (should (equal nil (autoslip-roam--validate-alternation-pattern "1.2a")))
-  (should (equal nil (autoslip-roam--validate-alternation-pattern "1.2a3")))
-  (should (equal nil (autoslip-roam--validate-alternation-pattern "1.2a3b")))
-  (should (equal nil (autoslip-roam--validate-alternation-pattern "1.2aa")))
-  (should (equal nil (autoslip-roam--validate-alternation-pattern "1.2aaa3bbb"))))
+(ert-deftest test-validate-alternating-segments ()
+  "Segments of letters and digits alternate in valid addresses."
+  (should (equal nil (autoslip-roam-validate-address-full "1")))
+  (should (equal nil (autoslip-roam-validate-address-full "1.2")))
+  (should (equal nil (autoslip-roam-validate-address-full "1.2a")))
+  (should (equal nil (autoslip-roam-validate-address-full "1.2a3")))
+  (should (equal nil (autoslip-roam-validate-address-full "1.2a3b")))
+  (should (equal nil (autoslip-roam-validate-address-full "1.2aa")))
+  (should (equal nil (autoslip-roam-validate-address-full "1.2aaa3bbb"))))
 
 (ert-deftest test-validate-child-for-parent-number-parent ()
   "Test child validation when parent ends with number."
@@ -710,14 +726,14 @@ The link points to a mock child with CHILD-ID and CHILD-TITLE."
           (save-buffer))
         ;; Insert forward link in parent
         (autoslip-roam--insert-forward-link child-node parent-file)
-        
+
         ;; Verify child has parent link
         (with-current-buffer (find-file-noselect child-file)
           (goto-char (point-min))
           (should (search-forward "* Parent Note" nil t))
           (should (search-forward "[[id:parent-id]" nil t))
           (kill-buffer))
-        
+
         ;; Verify parent has child link
         (with-current-buffer (find-file-noselect parent-file)
           (goto-char (point-min))
@@ -736,13 +752,13 @@ The link points to a mock child with CHILD-ID and CHILD-TITLE."
         ;; Activate mode
         (autoslip-roam-mode 1)
         (should (equal t autoslip-roam-mode))
-        (should (member 'autoslip-roam--process-new-node 
+        (should (member 'autoslip-roam--process-new-node
                         org-roam-capture-new-node-hook))
-        
+
         ;; Deactivate mode
         (autoslip-roam-mode -1)
         (should (equal nil autoslip-roam-mode))
-        (should (not (member 'autoslip-roam--process-new-node 
+        (should (not (member 'autoslip-roam--process-new-node
                              org-roam-capture-new-node-hook))))
     ;; Cleanup
     (autoslip-roam-mode -1)))
@@ -1212,7 +1228,7 @@ a link outside the Child Notes section."
                      #'autoslip-roam-reparent-subtree "id-3" "1.5")
                     :type 'user-error)
       (org-roam-db-sync)
-      (should (equal (sort titles #'string<)
+      (should (equal (sort (copy-sequence titles) #'string<)
                      (test-autoslip-roam--titles))))))
 
 ;;; ============================================================================
@@ -1924,6 +1940,233 @@ note that is not a root, and the index of indices."
       (should (= (test-autoslip-roam--count "^:FZ_PARENT: p$" b-file) 1))
       (should (= (test-autoslip-roam--count "^:FZ_CHILDREN: a,b,c$" parent-file)
                  1)))))
+
+;;; ============================================================================
+;;; Commands at work in a real vault
+;;; ============================================================================
+
+(defmacro test-autoslip-roam--at-note (id &rest body)
+  "Execute BODY at the start of the buffer that visits the note with ID."
+  (declare (indent 1))
+  `(with-current-buffer
+       (find-file-noselect (org-roam-node-file (org-roam-node-from-id ,id)))
+     (goto-char (point-min))
+     ,@body))
+
+(defmacro test-autoslip-roam--messages (&rest body)
+  "Execute BODY and return the messages it shows, joined by newlines."
+  (declare (indent 0))
+  `(let (messages)
+     (cl-letf (((symbol-function 'message)
+                (lambda (format &rest args)
+                  (when format
+                    (push (apply #'format format args) messages))
+                  nil)))
+       ,@body)
+     (string-join (nreverse messages) "\n")))
+
+(defmacro test-autoslip-roam--visited (&rest body)
+  "Execute BODY and return the ID of the note it visits, or nil."
+  (declare (indent 0))
+  `(let (visited)
+     (cl-letf (((symbol-function 'org-roam-node-visit)
+                (lambda (node &rest _)
+                  (setq visited (org-roam-node-id node)))))
+       ,@body)
+     visited))
+
+(ert-deftest test-command-report-validation-errors ()
+  "The command tells a valid address from an invalid one."
+  (should (string-match-p
+           "PASSED" (test-autoslip-roam--messages
+                      (should (autoslip-roam-report-validation-errors "1.2a")))))
+  (should (string-match-p
+           "FAILED" (test-autoslip-roam--messages
+                      (should-not
+                       (autoslip-roam-report-validation-errors "1.2.3"))))))
+
+(ert-deftest test-command-diagnose-address ()
+  "The command reports the note with the address, or that there is none."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (should (string-match-p
+             "FOUND MATCH: '1.2a' extracted from title '1.2a Leaf'"
+             (test-autoslip-roam--messages
+               (autoslip-roam-diagnose-address "1.2a"))))
+    (should (string-match-p
+             "No node found with folgezettel '9.9'"
+             (test-autoslip-roam--messages
+               (autoslip-roam-diagnose-address "9.9"))))))
+
+(ert-deftest test-command-add-backlink-to-parent ()
+  "The command links a note and its parent once, in both directions."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (dotimes (_ 2)
+      (test-autoslip-roam--at-note "id-1.2a"
+        (autoslip-roam-add-backlink-to-parent)))
+    (let ((leaf (expand-file-name "1_2a_leaf.org" org-roam-directory))
+          (topic (expand-file-name "1_2_topic.org" org-roam-directory)))
+      (should (= 1 (test-autoslip-roam--count "\\[\\[id:id-1\\.2\\]" leaf)))
+      (should (= 1 (test-autoslip-roam--count
+                    "\\[\\[id:id-1\\.2a\\]\\[1\\.2a Leaf\\]\\]" topic))))
+    ;; A root has no parent, and nothing is written.
+    (should (string-match-p
+             "no parent"
+             (test-autoslip-roam--messages
+               (test-autoslip-roam--at-note "id-1"
+                 (autoslip-roam-add-backlink-to-parent)))))
+    (should-not (string-match-p
+                 "id:id-" (test-autoslip-roam--file-text "1_root.org")))))
+
+(ert-deftest test-new-node-hook-links-the-stored-parent ()
+  "The capture hook links the new note to its parent and forgets the parent."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (let ((autoslip-roam--pending-parent-node (org-roam-node-from-id "id-1.2"))
+          (autoslip-roam--pending-child-title "1.2a Leaf"))
+      (test-autoslip-roam--at-note "id-1.2a"
+        (autoslip-roam--process-new-node))
+      (should-not autoslip-roam--pending-parent-node)
+      (should-not autoslip-roam--pending-child-title))
+    (should (string-match-p
+             (regexp-quote "[[id:id-1.2]")
+             (test-autoslip-roam--file-text "1_2a_leaf.org")))
+    (should (string-match-p
+             (regexp-quote "[[id:id-1.2a][1.2a Leaf]]")
+             (test-autoslip-roam--file-text "1_2_topic.org")))))
+
+(ert-deftest test-new-node-hook-finds-the-parent-by-address ()
+  "Without a stored parent the hook finds the parent by its address."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (let ((autoslip-roam--pending-parent-node nil)
+          (autoslip-roam--pending-child-title nil))
+      (test-autoslip-roam--at-note "id-3.1"
+        (autoslip-roam--process-new-node)))
+    (should (string-match-p
+             (regexp-quote "[[id:id-3.1][3.1 Sub]]")
+             (test-autoslip-roam--file-text "3_other.org")))))
+
+(ert-deftest test-command-insert-next-child ()
+  "The command offers the next address and passes the answers on."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (let (created)
+      (cl-letf (((symbol-function 'completing-read)
+                 (lambda (_prompt suggestions &rest _) (car suggestions)))
+                ((symbol-function 'read-string) (lambda (&rest _) "Branch"))
+                ((symbol-function 'autoslip-roam-create-child)
+                 (lambda (node title &optional address &rest _)
+                   (setq created (list (org-roam-node-id node) title address)))))
+        (test-autoslip-roam--at-note "id-1.2"
+          (autoslip-roam-insert-next-child)))
+      (should (equal created '("id-1.2" "Branch" "1.2b"))))))
+
+(ert-deftest test-command-insert-next-child-refuses-wrong-address ()
+  "An address that is in use or not a child creates no note."
+  (dolist (choice '("1.2a" "3.4"))
+    (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+      (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) choice))
+                ((symbol-function 'y-or-n-p) #'ignore)
+                ((symbol-function 'autoslip-roam-create-child)
+                 (lambda (&rest _) (ert-fail "A note was created"))))
+        (test-autoslip-roam--at-note "id-1.2"
+          (autoslip-roam-insert-next-child))))))
+
+(ert-deftest test-create-child-returns-the-captured-node ()
+  "A finished capture gives the new node, even when the database is behind."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (cl-letf (((symbol-function 'org-roam-capture-)
+               (lambda (&rest args)
+                 (let ((node (plist-get args :node)))
+                   (test-autoslip-roam--create-temp-org-file
+                    "new.org"
+                    (format ":PROPERTIES:\n:ID: %s\n:END:\n#+title: %s\n"
+                            (or (org-roam-node-id node) "id-new")
+                            (org-roam-node-title node)))))))
+      (let ((node (autoslip-roam-create-child
+                   (org-roam-node-from-id "id-1.2") "Branch" nil t)))
+        (should (equal "1.2b Branch" (org-roam-node-title node)))))))
+
+(ert-deftest test-insert-link-advice-adds-reciprocal-link ()
+  "Inserting a link to a note adds one link back, unless that is turned off."
+  (dolist (autoslip-roam-auto-crosslink '(t nil))
+    (test-autoslip-roam--with-vault '("1. Root" "3 Other")
+      (test-autoslip-roam--at-note "id-1"
+        (goto-char (point-max))
+        (autoslip-roam--org-insert-link-advice
+         (lambda (&rest _)
+           (insert "[[id:id-3][3 Other]]")
+           (backward-char 3)))
+        (save-buffer))
+      (should (= (if autoslip-roam-auto-crosslink 1 0)
+                 (test-autoslip-roam--count
+                  "\\[\\[id:id-1\\]"
+                  (expand-file-name "3_other.org" org-roam-directory)))))))
+
+(ert-deftest test-tree-visit-opens-the-note-on-the-line ()
+  "RET in the tree visits the note of the line and explains an empty line."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (save-window-excursion
+      (autoslip-roam-show-tree)
+      (unwind-protect
+          (progn
+            (goto-char (point-min))
+            (should (string-match-p
+                     "No node on this line"
+                     (test-autoslip-roam--messages
+                       (should-not (test-autoslip-roam--visited
+                                     (autoslip-roam-tree-visit))))))
+            (search-forward "1.2a Leaf")
+            (should (equal "id-1.2a" (test-autoslip-roam--visited
+                                       (autoslip-roam-tree-visit)))))
+        (kill-buffer autoslip-roam-tree-buffer-name)))))
+
+(ert-deftest test-chain-buffer-visit-and-insert ()
+  "The chain buffer visits its notes and inserts the chain into the source."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (save-window-excursion
+      (test-autoslip-roam--at-note "id-1.2a3"
+        (goto-char (point-max))
+        (autoslip-roam-show-chain-of-thought))
+      (with-current-buffer autoslip-roam-chain-buffer-name
+        (unwind-protect
+            (progn
+              (goto-char (point-min))
+              (search-forward "1.2 Topic")
+              (should (equal "id-1.2" (test-autoslip-roam--visited
+                                        (autoslip-roam-chain-visit))))
+              (autoslip-roam-chain-insert-into-source))
+          (kill-buffer autoslip-roam-chain-buffer-name))))
+    (let ((text (test-autoslip-roam--file-text "1_2a3_twig.org")))
+      (dolist (id '("id-1]" "id-1.2]" "id-1.2a]"))
+        (should (string-match-p (regexp-quote (concat "[[id:" id)) text))))))
+
+(ert-deftest test-crosslinked-chains-insert-into-source ()
+  "The chains of the notes under Cross References go to the source note."
+  (test-autoslip-roam--with-vault test-autoslip-roam--vault-titles
+    (test-autoslip-roam--at-note "id-3.1"
+      (goto-char (point-max))
+      (insert "** " autoslip-roam-crosslink-heading
+              "\n[[id:id-1.2a][1.2a Leaf]]\n")
+      (save-buffer)
+      (goto-char (point-min))
+      (save-window-excursion
+        (autoslip-roam-show-crosslinked-chains)
+        (unwind-protect
+            (autoslip-roam-chain-insert-into-source)
+          (kill-buffer))))
+    (let ((text (test-autoslip-roam--file-text "3_1_sub.org")))
+      (should (string-match-p
+               (regexp-quote autoslip-roam-chain-crosslink-heading) text))
+      (should (string-match-p (regexp-quote "[[id:id-1.2]") text)))))
+
+(ert-deftest test-children-property-is-removed-when-empty ()
+  "An empty list of children removes the property and leaves the others."
+  (with-temp-buffer
+    (org-mode)
+    (insert ":PROPERTIES:\n:ID: x\n:END:\n#+title: 1. Root\n")
+    (autoslip-roam--set-children-property-ids '("a" "b" "a"))
+    (should (string-match-p "^:FZ_CHILDREN: +a,b$" (buffer-string)))
+    (autoslip-roam--set-children-property-ids nil)
+    (should (equal (buffer-string)
+                   ":PROPERTIES:\n:ID: x\n:END:\n#+title: 1. Root\n"))))
 
 (provide 'test-autoslip-roam)
 

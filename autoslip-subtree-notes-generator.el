@@ -1,12 +1,26 @@
 ;;; autoslip-subtree-notes-generator.el --- Notes from addressed headlines for autoslip-roam -*- lexical-binding: t; -*-
 
-;; Copyright (C) 2026
+;; Copyright (C) 2026 Blaine Mooers
+;; SPDX-License-Identifier: GPL-3.0-or-later
 
 ;; Author: Blaine Mooers
-;; Version: 3.2.1
+;; Version: 3.2.2
 ;; Package-Requires: ((emacs "27.1") (org-roam "2.0") (autoslip-roam "3.1.0"))
-;; Keywords: org-mode, org-roam, zettelkasten, folgezettel
+;; Keywords: outlines, hypermedia, org-mode, org-roam, zettelkasten, folgezettel
 ;; URL: https://github.com/MooersLab/autoslip-roam
+
+;; This program is free software; you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+;;
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 ;;; Commentary:
 
@@ -135,16 +149,6 @@ A root gets its trailing period.  The index of indices is not accepted."
                    (autoslip-roam-validate-address string)))
       (autoslip-roam--canonicalize-root string))))
 
-(defun autoslip-subtree-notes-generator--below-p (address parent)
-  "Return non-nil if ADDRESS lies below PARENT at any depth."
-  (let ((cur (autoslip-roam--parse-address address))
-        (found nil))
-    (while (and cur (not found))
-      (if (string= cur parent)
-          (setq found t)
-        (setq cur (autoslip-roam--parse-address cur))))
-    found))
-
 ;;; ---------------------------------------------------------------------------
 ;;; Reading the outline
 
@@ -168,8 +172,7 @@ twice."
               (keys nil))
          (when (and address
                     (not (string-empty-p heading))
-                    (autoslip-subtree-notes-generator--below-p
-                     address parent-address))
+                    (autoslip-roam--ancestor-p parent-address address))
            (when (gethash address seen)
              (user-error "The address %s appears twice in the outline" address))
            (puthash address t seen)
@@ -339,6 +342,17 @@ error when a parent is in neither the outline nor the vault."
                               :parent-new (and (member parent addresses) t)))))
             notes)))
 
+(defun autoslip-subtree-notes-generator--locations (nodes)
+  "Return a hash table that maps an address to a cons cell (ID . FILE).
+NODES is a hash table that maps an address to an org-roam node."
+  (let ((locations (make-hash-table :test #'equal)))
+    (maphash (lambda (address node)
+               (puthash address
+                        (cons (org-roam-node-id node) (org-roam-node-file node))
+                        locations))
+             nodes)
+    locations))
+
 (defun autoslip-subtree-notes-generator--plan (parent-address kinds &optional source)
   "Return the plan for the current buffer, the note with PARENT-ADDRESS.
 KINDS is the list of kinds in level order.  SOURCE is the outline
@@ -359,7 +373,7 @@ addresses that are already in use."
                                   (file-name-nondirectory parent-file)))
          (time (list (current-time)))
          ;; Address -> (ID . FILE) of every existing or planned note.
-         (locations (make-hash-table :test #'equal))
+         (locations (autoslip-subtree-notes-generator--locations existing))
          (new nil) (skipped nil) (files nil))
     (unless items
       (user-error "No headline with an address below %s was found in %s"
@@ -367,11 +381,6 @@ addresses that are already in use."
     ;; Check the templates before anything is planned.
     (dolist (kind (delete-dups (copy-sequence kinds)))
       (autoslip-subtree-notes-generator--template kind))
-    (maphash (lambda (address node)
-               (puthash address (cons (org-roam-node-id node)
-                                      (org-roam-node-file node))
-                        locations))
-             existing)
     (puthash parent-address (cons parent-id parent-file) locations)
     ;; Split the outline into new notes and notes that exist.
     (dolist (item items)
@@ -397,15 +406,9 @@ addresses that are already in use."
 ;;; ---------------------------------------------------------------------------
 ;;; Writing
 
-(defun autoslip-subtree-notes-generator--link (id description)
-  "Return an org link to ID with DESCRIPTION, which may be nil or empty."
-  (if (and description (not (string-empty-p description)))
-      (format "[[id:%s][%s]]" id description)
-    (format "[[id:%s]]" id)))
-
 (defun autoslip-subtree-notes-generator--child-link (note)
   "Return the forward link to NOTE."
-  (autoslip-subtree-notes-generator--link
+  (autoslip-roam--format-link
    (plist-get note :id)
    (or autoslip-roam-child-link-description (plist-get note :title))))
 
@@ -435,7 +438,7 @@ as the description of the parent link when
           (append lines
                   (make-list autoslip-subtree-notes-generator-blank-lines "")
                   (list (concat "* " autoslip-roam-backlink-heading)
-                        (autoslip-subtree-notes-generator--link
+                        (autoslip-roam--format-link
                          (plist-get note :parent-id)
                          (or autoslip-roam-parent-link-description
                              parent-title)))))
