@@ -10,7 +10,17 @@ EMACS ?= emacs
 
 # Package files
 PACKAGE = autoslip-roam.el
+OPTIONAL_FILES = autoslip-roam-nav.el autoslip-roam-html.el \
+  autoslip-subtree-notes-generator.el
+PACKAGE_FILES = $(PACKAGE) $(OPTIONAL_FILES)
+
+# Test files, one for each package file
 TEST_FILE = test-autoslip-roam.el
+TEST_FILES = $(addprefix test-,$(PACKAGE_FILES))
+
+# Files that the linter and the formatter read
+DEV_FILE = dev/checks.el
+LISP_FILES = $(PACKAGE_FILES) $(TEST_FILES) $(DEV_FILE)
 
 # Documentation
 TEXI_FILE = autoslip-roam.texi
@@ -56,6 +66,8 @@ SEQ_PATH := $(call find-dep,seq)
 # magit-section needs a recent transient. Both are optional.
 ORG_PATH := $(wildcard $(STRAIGHT_BUILD_DIR)/org)
 TRANSIENT_PATH := $(call find-dep,transient)
+# Only `make lint' uses package-lint. Without it, only checkdoc runs.
+PACKAGE_LINT_PATH := $(call find-dep,package-lint)
 
 # Build load path. Dependencies that were not found are empty and drop out.
 DEP_PATHS = $(ORG_PATH) $(TRANSIENT_PATH) $(COMPAT_PATH) $(COND_LET_PATH) \
@@ -70,15 +82,25 @@ BATCH_FLAGS = --batch --no-init-file $(LOAD_PATH)
 # Start of every command that runs the tests of the core package
 RUN_CORE_TESTS = $(EMACS) $(BATCH_FLAGS) -l ert -l $(PACKAGE) -l $(TEST_FILE)
 
+# Start of every command that needs the tests of all files
+LOAD_ALL_TESTS = $(EMACS) $(BATCH_FLAGS) -l ert $(addprefix -l ,$(TEST_FILES))
+
+# Start of the linter and the formatter. The test files are loaded because
+# their macros declare how a call is indented.
+RUN_CHECKS = $(LOAD_ALL_TESTS) $(addprefix -L ,$(PACKAGE_LINT_PATH)) -l $(DEV_FILE)
+
 # ==============================================================================
 # Targets
 # ==============================================================================
 
-.PHONY: all test test-batch test-nav test-html test-unit test-integration test-edge test-regression \
-        test-perf test-verbose test-specific test-quick test-interactive \
-        check-deps compile compile-tests compile-all lint checkdoc check \
-        info install install-info install-lisp install-user install-info-user \
-        uninstall uninstall-user clean distclean help list-tests count-tests
+.PHONY: all test test-batch test-core test-nav test-html test-generator \
+        test-unit test-integration test-edge test-regression test-perf \
+        test-verbose test-specific test-quick test-interactive coverage \
+        check-deps compile compile-tests compile-all \
+        lint format format-check check-spelling check-links check \
+        info install install-info install-lisp install-user install-lisp-user \
+        install-info-user uninstall uninstall-user clean distclean help \
+        list-tests count-tests
 
 all: compile info
 
@@ -114,6 +136,10 @@ test: check-deps test-batch ## Run all tests (default test target)
 
 test-batch: ## Run all tests in batch mode
 	@echo "Running all tests..."
+	$(LOAD_ALL_TESTS) -f ert-run-tests-batch-and-exit
+
+test-core: ## Run the tests of the core package only
+	@echo "Running core tests..."
 	$(RUN_CORE_TESTS) -f ert-run-tests-batch-and-exit
 
 test-unit: ## Run unit tests only
@@ -138,13 +164,13 @@ test-perf: ## Run performance tests only
 
 test-verbose: ## Run all tests with verbose output
 	@echo "Running tests with verbose output..."
-	$(RUN_CORE_TESTS) --eval '(setq ert-batch-print-level 10)' \
+	$(LOAD_ALL_TESTS) --eval '(setq ert-batch-print-level 10)' \
 		--eval '(setq ert-batch-print-length 100)' \
 		-f ert-run-tests-batch-and-exit
 
 test-specific: ## Run a specific test (use TEST=test-name)
 	@echo "Running test: $(TEST)..."
-	$(RUN_CORE_TESTS) --eval "(ert-run-tests-batch-and-exit '$(TEST))"
+	$(LOAD_ALL_TESTS) --eval "(ert-run-tests-batch-and-exit '$(TEST))"
 
 test-nav: ## Run the tests of the transient navigation menu
 	@echo "Running navigation tests..."
@@ -160,6 +186,16 @@ test-html: ## Run the tests of the browser dashboard
 		-l test-autoslip-roam-html.el \
 		-f ert-run-tests-batch-and-exit
 
+test-generator: ## Run the tests of the subtree note generator
+	@echo "Running generator tests..."
+	$(EMACS) $(BATCH_FLAGS) \
+		-l ert \
+		-l test-autoslip-subtree-notes-generator.el \
+		-f ert-run-tests-batch-and-exit
+
+coverage: ## Run all tests and list the functions that no test calls
+	$(RUN_CHECKS) -f autoslip-checks-coverage
+
 test-quick: ## Run quick test suite (parsing and validation)
 	@echo "Running quick tests..."
 	$(RUN_CORE_TESTS) --eval '(ert-run-tests-batch-and-exit "^test-\\(parse\\|validate\\)")'
@@ -168,29 +204,32 @@ test-interactive: ## Run tests interactively in Emacs
 	@echo "Running tests interactively..."
 	$(EMACS) $(LOAD_PATH) \
 		-l ert \
-		-l $(PACKAGE) \
-		-l $(TEST_FILE) \
+		$(addprefix -l ,$(TEST_FILES)) \
 		--eval "(ert t)"
 
 # ==============================================================================
 # Compilation
 # ==============================================================================
 
-compile: $(PACKAGE:.el=.elc) ## Byte-compile the package
+# Emacs Lisp has no separate type checker. The byte compiler finds unknown
+# functions and variables and calls with the wrong number of arguments.
+# A warning in a package file stops the build.
+compile: $(PACKAGE_FILES:.el=.elc) ## Byte-compile the package files
 
-$(PACKAGE:.el=.elc): $(PACKAGE)
-	@echo "Byte-compiling $(PACKAGE)..."
+$(OPTIONAL_FILES:.el=.elc): $(PACKAGE:.el=.elc)
+autoslip-roam-html.elc: autoslip-roam-nav.elc
+
+autoslip-%.elc: autoslip-%.el
+	@echo "Byte-compiling $<..."
 	$(EMACS) $(BATCH_FLAGS) \
 		--eval '(setq byte-compile-error-on-warn t)' \
-		-f batch-byte-compile $(PACKAGE)
+		-f batch-byte-compile $<
 
-compile-tests: $(TEST_FILE:.el=.elc) ## Byte-compile the test file
+compile-tests: $(TEST_FILES:.el=.elc) ## Byte-compile the test files
 
-$(TEST_FILE:.el=.elc): $(TEST_FILE) $(PACKAGE)
-	@echo "Byte-compiling $(TEST_FILE)..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l $(PACKAGE) \
-		-f batch-byte-compile $(TEST_FILE)
+test-%.elc: test-%.el %.elc
+	@echo "Byte-compiling $<..."
+	$(EMACS) $(BATCH_FLAGS) -f batch-byte-compile $<
 
 compile-all: compile compile-tests ## Compile all Emacs Lisp files
 
@@ -214,18 +253,29 @@ $(INFO_FILE): $(TEXI_FILE)
 	fi
 
 # ==============================================================================
-# Linting
+# Linting, Formatting, Spelling, and Links
 # ==============================================================================
 
-checkdoc: ## Check documentation strings
-	@echo "Running checkdoc..."
-	$(EMACS) $(BATCH_FLAGS) \
-		-l $(PACKAGE) \
-		--eval '(checkdoc-file "$(PACKAGE)")'
+lint: ## Run checkdoc and package-lint on all Emacs Lisp files
+	@echo "Running the linters..."
+	$(RUN_CHECKS) -f autoslip-checks-lint $(LISP_FILES)
 
-lint: checkdoc ## Run all linting checks
+format: ## Indent all Emacs Lisp files and remove trailing white space
+	$(RUN_CHECKS) -f autoslip-checks-format $(LISP_FILES)
 
-check: lint compile-all test ## Run all quality checks
+format-check: ## Report files that `make format' would change
+	@echo "Checking the format..."
+	$(RUN_CHECKS) -f autoslip-checks-format-check $(LISP_FILES)
+
+check-spelling: ## Check the spelling (needs aspell, uses codespell if found)
+	@echo "Checking the spelling..."
+	sh dev/check-spelling.sh
+
+check-links: ## Check the links in the documentation (needs Python and a network)
+	@echo "Checking the links..."
+	python3 dev/check-links.py README.md autoslip-roam.texi
+
+check: lint format-check compile-all check-spelling test ## Run all checks but check-links
 
 # ==============================================================================
 # Installation (System-wide, requires sudo)
@@ -236,8 +286,7 @@ install: install-lisp install-info ## Install package and documentation system-w
 install-lisp: compile ## Install Emacs Lisp files system-wide
 	@echo "Installing Emacs Lisp files to $(LISPDIR)..."
 	install -d $(LISPDIR)
-	install -m 644 $(PACKAGE) $(LISPDIR)/
-	install -m 644 $(PACKAGE:.el=.elc) $(LISPDIR)/ 2>/dev/null || true
+	install -m 644 $(PACKAGE_FILES) $(PACKAGE_FILES:.el=.elc) $(LISPDIR)/
 	@echo "Installed to $(LISPDIR)"
 
 install-info: info ## Install Info documentation system-wide
@@ -256,8 +305,7 @@ install-info: info ## Install Info documentation system-wide
 
 uninstall: ## Uninstall from system directories
 	@echo "Uninstalling from system directories..."
-	rm -f $(LISPDIR)/$(PACKAGE)
-	rm -f $(LISPDIR)/$(PACKAGE:.el=.elc)
+	rm -f $(addprefix $(LISPDIR)/,$(PACKAGE_FILES) $(PACKAGE_FILES:.el=.elc))
 	rmdir $(LISPDIR) 2>/dev/null || true
 	@if command -v install-info >/dev/null 2>&1; then \
 		install-info --delete --info-dir=$(INFODIR) $(INFODIR)/$(INFO_FILE) 2>/dev/null || true; \
@@ -274,8 +322,7 @@ install-user: install-lisp-user install-info-user ## Install to user directories
 install-lisp-user: compile ## Install Emacs Lisp files to user directory
 	@echo "Installing Emacs Lisp files to $(USER_LISPDIR)..."
 	mkdir -p $(USER_LISPDIR)
-	cp $(PACKAGE) $(USER_LISPDIR)/
-	cp $(PACKAGE:.el=.elc) $(USER_LISPDIR)/ 2>/dev/null || true
+	cp $(PACKAGE_FILES) $(PACKAGE_FILES:.el=.elc) $(USER_LISPDIR)/
 	@echo "Installed to $(USER_LISPDIR)"
 	@echo ""
 	@echo "Add to your init.el:"
@@ -294,8 +341,7 @@ install-info-user: info ## Install Info documentation to user directory
 
 uninstall-user: ## Uninstall from user directories
 	@echo "Uninstalling from user directories..."
-	rm -f $(USER_LISPDIR)/$(PACKAGE)
-	rm -f $(USER_LISPDIR)/$(PACKAGE:.el=.elc)
+	rm -f $(addprefix $(USER_LISPDIR)/,$(PACKAGE_FILES) $(PACKAGE_FILES:.el=.elc))
 	rmdir $(USER_LISPDIR) 2>/dev/null || true
 	rm -f $(USER_INFODIR)/$(INFO_FILE)
 	@echo "Uninstallation complete"
@@ -322,11 +368,10 @@ distclean: clean ## Remove all generated files
 
 list-tests: ## List all test names
 	@echo "Available tests:"
-	@grep -o '^(ert-deftest [a-z0-9_-]*' $(TEST_FILE) | sed 's/(ert-deftest /  /'
+	@grep -ho '^(ert-deftest [a-z0-9_-]*' $(TEST_FILES) | sed 's/(ert-deftest /  /'
 
 count-tests: ## Count total number of tests
-	@echo -n "Total tests: "
-	@grep -c '^(ert-deftest' $(TEST_FILE)
+	@printf "Total tests: %d\n" $$(cat $(TEST_FILES) | grep -c '^(ert-deftest')
 
 # ==============================================================================
 # Help
@@ -350,7 +395,7 @@ help: ## Show this help message
 		awk 'BEGIN {FS = ":.*?## "}; {printf "  %-18s %s\n", $$1, $$2}'
 	@echo ""
 	@echo "Examples:"
-	@echo "  make test                  # Run all 100 tests"
+	@echo "  make test                  # Run all tests"
 	@echo "  make test-unit             # Run unit tests only"
 	@echo "  make info                  # Build Info documentation"
 	@echo "  make install-user          # Install without sudo"
